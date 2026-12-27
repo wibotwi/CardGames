@@ -301,6 +301,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     return null;
   };
 
+  const isTeams = state.gameFormat === 'teams2v2';
+  const isFivePlayer = state.seats.includes(4);
+
   const renderOpponent = (seat: Seat, side: 'top' | 'left' | 'right') => {
     if (!state.seats.includes(seat)) return null;
     const count = state.hands[seat].length;
@@ -310,7 +313,8 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         state.activeActorSeat === seat);
     const role = getRoleBadge(seat);
     const isSide = side !== 'top';
-    const visibleBacks = Math.min(count, isSide ? 6 : 8);
+    const isPartner = isTeams && seat === 2;
+    const visibleBacks = Math.min(count, isSide ? 5 : isFivePlayer ? 5 : 8);
 
     return (
       <View
@@ -319,9 +323,23 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
           isSide && styles.opponentSideWrap,
         ]}
       >
-        <View style={[styles.seatBadge, isActive && styles.seatBadgeActive]}>
+        <View
+          style={[
+            styles.seatBadge,
+            isActive && styles.seatBadgeActive,
+            isPartner && styles.seatBadgePartner,
+          ]}
+        >
+          {isTeams && (
+            <View
+              style={[
+                styles.teamDot,
+                { backgroundColor: isPartner ? '#69E09C' : '#E05A66' },
+              ]}
+            />
+          )}
           <Text style={styles.seatName} numberOfLines={1}>
-            {t.seatNames[seat]}
+            {isPartner ? t.partnerLabel : t.seatNames[seat]}
           </Text>
           {count > 0 && <Text style={styles.seatCount}>({count})</Text>}
         </View>
@@ -389,8 +407,13 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const deckCardW = isCompactLandscape ? 38 : 48;
   const deckCardH = Math.round(deckCardW * 1.42);
 
-  const playerWonGame = state.phase === 'gameOver' && state.loserSeat !== 0 && state.loserSeat !== null;
-  const isDrawGame = state.phase === 'gameOver' && state.loserSeat === null;
+  const isDrawGame =
+    state.phase === 'gameOver' &&
+    (isTeams ? state.loserTeam === null : state.loserSeat === null);
+  const playerWonGame =
+    state.phase === 'gameOver' &&
+    !isDrawGame &&
+    (isTeams ? state.loserTeam === 'B' : state.loserSeat !== 0);
 
   return (
     <SafeAreaView
@@ -405,6 +428,12 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
           </Pressable>
 
           <View style={styles.hudCenterPill}>
+            {isTeams && (
+              <>
+                <Text style={styles.hudTeamTag}>{t.formatShortLabels.teams2v2}</Text>
+                <Text style={styles.hudSep}>·</Text>
+              </>
+            )}
             <Text style={styles.hudModeText}>{t.modeLabels[state.settings.mode]}</Text>
             <Text style={styles.hudSep}>·</Text>
             <Text
@@ -489,9 +518,10 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               )}
             </View>
 
-            {/* Top Opponent (Seat 2 in 2P / 4P) */}
-            <View style={styles.topSeatSlot}>
+            {/* Top Opponent(s): Seat 2 (in 2P/4P/2v2), or Seats 2 & 4 side-by-side (in 5P) */}
+            <View style={[styles.topSeatSlot, isFivePlayer && styles.topSeatSlotFive]}>
               {renderOpponent(2, 'top')}
+              {isFivePlayer && renderOpponent(4, 'top')}
             </View>
 
             {/* Middle Row: West (1) · Battle Arena · East (3) */}
@@ -685,16 +715,24 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             >
               {isDrawGame
                 ? t.gameOverDrawTitle
-                : playerWonGame
-                  ? t.gameOverWinTitle
-                  : t.gameOverLoseTitle}
+                : isTeams
+                  ? playerWonGame
+                    ? t.gameOverTeamWinTitle
+                    : t.gameOverTeamLoseTitle
+                  : playerWonGame
+                    ? t.gameOverWinTitle
+                    : t.gameOverLoseTitle}
             </Text>
             <Text style={styles.gameOverSub}>
               {isDrawGame
                 ? t.gameOverDrawSub
-                : state.loserSeat !== null
-                  ? t.gameOverDurakSub(t.seatNames[state.loserSeat])
-                  : ''}
+                : isTeams
+                  ? playerWonGame
+                    ? t.gameOverTeamWinSub
+                    : t.gameOverTeamLoseSub
+                  : state.loserSeat !== null
+                    ? t.gameOverDurakSub(t.seatNames[state.loserSeat])
+                    : ''}
             </Text>
 
             <View style={styles.gameOverDivider} />
@@ -1133,5 +1171,25 @@ const styles = StyleSheet.create({
     color: '#191204',
     fontSize: 14.5,
     fontWeight: '900',
+  },
+  hudTeamTag: {
+    color: '#69E09C',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  seatBadgePartner: {
+    borderColor: 'rgba(105, 224, 156, 0.5)',
+  },
+  teamDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  topSeatSlotFive: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 18,
+    paddingLeft: 56,
   },
 });

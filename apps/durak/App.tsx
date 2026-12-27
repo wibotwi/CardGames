@@ -79,16 +79,23 @@ export default function App() {
     recordedGameRef.current = sig;
 
     const outcome =
-      savedGame.loserSeat === null
-        ? 'draw'
-        : savedGame.loserSeat === 0
-          ? 'loss'
-          : 'win';
+      savedGame.gameFormat === 'teams2v2'
+        ? savedGame.loserTeam === null
+          ? 'draw'
+          : savedGame.loserTeam === 'A'
+            ? 'loss'
+            : 'win'
+        : savedGame.loserSeat === null
+          ? 'draw'
+          : savedGame.loserSeat === 0
+            ? 'loss'
+            : 'win';
 
     const rec: DurakFinishedGame = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       timestamp: Date.now(),
       outcome,
+      gameFormat: savedGame.gameFormat,
       mode: savedGame.settings.mode,
       deckSize: savedGame.settings.deckSize,
       playerCount: savedGame.playerCount,

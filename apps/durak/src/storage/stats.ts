@@ -1,5 +1,10 @@
 import { loadJson, removeKey, saveJson } from '@card-games/core';
-import { DurakDeckSize, DurakMode, DurakPlayerCount } from '../game/types';
+import {
+  DurakDeckSize,
+  DurakGameFormat,
+  DurakMode,
+  DurakPlayerCount,
+} from '../game/types';
 
 const STATS_KEY = 'durak:stats_history:v1';
 
@@ -9,6 +14,7 @@ export interface DurakFinishedGame {
   id: string;
   timestamp: number;
   outcome: DurakGameOutcome;
+  gameFormat?: DurakGameFormat;
   mode: DurakMode;
   deckSize: DurakDeckSize;
   playerCount: DurakPlayerCount;

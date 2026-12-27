@@ -4,7 +4,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -24,6 +23,7 @@ import {
 } from '@card-games/ui';
 import {
   DurakDeckSize,
+  DurakGameFormat,
   DurakMode,
   DurakSettings,
   ThrowInScope,
@@ -51,6 +51,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const t = DURAK_TRANSLATIONS[settings.language];
   const cardText = CARD_STYLE_STRINGS[settings.language];
 
+  const formats: DurakGameFormat[] = ['freeForAll', 'teams2v2'];
   const modes: DurakMode[] = ['podkidnoy', 'perevodnoy'];
   const decks: DurakDeckSize[] = [24, 36, 52];
   const scopes: { key: ThrowInScope; label: string }[] = [
@@ -124,6 +125,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Rules */}
             <Text style={styles.sectionHeader}>{t.settingsSectionRules}</Text>
 
+            <Text style={styles.label}>{t.settingFormat}</Text>
+            <View style={styles.segmented}>
+              {formats.map((fmt) => {
+                const active = settings.gameFormat === fmt;
+                return (
+                  <Pressable
+                    key={fmt}
+                    onPress={() => onUpdate({ gameFormat: fmt })}
+                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                  >
+                    <Text
+                      style={[styles.segmentText, active && styles.segmentTextActive]}
+                      numberOfLines={1}
+                    >
+                      {t.formatLabels[fmt]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
             <Text style={styles.label}>{t.settingMode}</Text>
             <View style={styles.segmented}>
               {modes.map((m) => {
@@ -141,6 +163,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })}
             </View>
+
+            <Text style={styles.label}>{t.settingFirstBoutLimit}</Text>
+            <View style={styles.segmented}>
+              {[
+                { key: true, label: t.fiveCardsLabel },
+                { key: false, label: t.sixCardsLabel },
+              ].map((opt) => {
+                const active = settings.firstBoutLimitFive === opt.key;
+                return (
+                  <Pressable
+                    key={String(opt.key)}
+                    onPress={() => onUpdate({ firstBoutLimitFive: opt.key })}
+                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                  >
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.helperText}>{t.settingFirstBoutLimitDesc}</Text>
 
             <Text style={styles.label}>{t.settingDeckSize}</Text>
             <View style={styles.segmented}>
@@ -179,19 +223,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               })}
             </View>
 
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleCopy}>
-                <Text style={styles.toggleTitle}>{t.settingFirstBoutFive}</Text>
-                <Text style={styles.toggleDesc}>{t.settingFirstBoutFiveDesc}</Text>
-              </View>
-              <Switch
-                value={settings.firstBoutLimitFive}
-                onValueChange={(value) => onUpdate({ firstBoutLimitFive: value })}
-                trackColor={{ false: '#234237', true: PALETTE.gold }}
-                thumbColor={PALETTE.cardPaper}
-              />
-            </View>
-
             {/* AI & Language */}
             <Text style={styles.sectionHeader}>{t.settingsSectionGameplay}</Text>
 
@@ -205,7 +236,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onPress={() =>
                       onUpdate({
                         aiDifficulty: diff,
-                        aiSeatDifficulties: { 1: diff, 2: diff, 3: diff },
+                        aiSeatDifficulties: { 1: diff, 2: diff, 3: diff, 4: diff },
                       })
                     }
                     style={[styles.segmentBtn, active && styles.segmentBtnActive]}
@@ -402,34 +433,12 @@ const styles = StyleSheet.create({
   },
   segmentText: {
     color: PALETTE.textSecondary,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
   },
   segmentTextActive: {
     color: '#191204',
     fontWeight: '900',
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    marginTop: 12,
-    paddingVertical: 6,
-  },
-  toggleCopy: {
-    flex: 1,
-  },
-  toggleTitle: {
-    color: PALETTE.textPrimary,
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  toggleDesc: {
-    color: PALETTE.textMuted,
-    fontSize: 11.5,
-    marginTop: 2,
-    lineHeight: 16,
   },
   primaryBtn: {
     marginTop: 12,

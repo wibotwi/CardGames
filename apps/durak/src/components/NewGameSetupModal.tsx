@@ -9,10 +9,11 @@ import {
 } from 'react-native';
 import { AiDifficulty } from '@card-games/core';
 import { PALETTE } from '@card-games/ui';
-import { getSeatsForCount } from '../game/rules';
+import { getEffectiveDeckSize, getSeatsForConfig } from '../game/rules';
 import {
   BotSeat,
   DurakDeckSize,
+  DurakGameFormat,
   DurakMode,
   DurakPlayerCount,
   DurakSettings,
@@ -32,6 +33,9 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   onStart,
   onClose,
 }) => {
+  const [gameFormat, setGameFormat] = useState<DurakGameFormat>(
+    defaultSettings.gameFormat
+  );
   const [mode, setMode] = useState<DurakMode>(defaultSettings.mode);
   const [playerCount, setPlayerCount] = useState<DurakPlayerCount>(
     defaultSettings.playerCount
@@ -39,21 +43,37 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   const [deckSize, setDeckSize] = useState<DurakDeckSize>(
     defaultSettings.deckSize
   );
+  const [firstBoutLimitFive, setFirstBoutLimitFive] = useState<boolean>(
+    defaultSettings.firstBoutLimitFive
+  );
   const [aiSeats, setAiSeats] = useState<Record<BotSeat, AiDifficulty>>({
     ...defaultSettings.aiSeatDifficulties,
   });
 
   useEffect(() => {
     if (visible) {
+      setGameFormat(defaultSettings.gameFormat);
       setMode(defaultSettings.mode);
       setPlayerCount(defaultSettings.playerCount);
       setDeckSize(defaultSettings.deckSize);
+      setFirstBoutLimitFive(defaultSettings.firstBoutLimitFive);
       setAiSeats({ ...defaultSettings.aiSeatDifficulties });
     }
   }, [visible, defaultSettings]);
 
+  const effectivePlayers: DurakPlayerCount =
+    gameFormat === 'teams2v2' ? 4 : playerCount;
+  const effectiveDeck = getEffectiveDeckSize(deckSize, effectivePlayers);
+
+  const handleSelectPlayers = (cnt: DurakPlayerCount) => {
+    setPlayerCount(cnt);
+    if (cnt === 5 && deckSize === 24) {
+      setDeckSize(36);
+    }
+  };
+
   const t = DURAK_TRANSLATIONS[defaultSettings.language];
-  const activeBots = getSeatsForCount(playerCount).filter(
+  const activeBots = getSeatsForConfig(gameFormat, effectivePlayers).filter(
     (s): s is BotSeat => s !== 0
   );
   const diffs: AiDifficulty[] = ['easy', 'medium', 'hard'];
@@ -70,6 +90,52 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+            {/* Format: Solo (2-5) vs 2v2 Teams */}
+            <Text style={styles.label}>{t.setupFormat}</Text>
+            <View style={styles.segmented}>
+              {(['freeForAll', 'teams2v2'] as DurakGameFormat[]).map((fmt) => {
+                const active = gameFormat === fmt;
+                return (
+                  <Pressable
+                    key={fmt}
+                    onPress={() => setGameFormat(fmt)}
+                    style={[styles.segBtn, active && styles.segBtnActive]}
+                  >
+                    <Text
+                      style={[styles.segText, active && styles.segTextActive]}
+                      numberOfLines={1}
+                    >
+                      {t.formatLabels[fmt]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Player count (2..5) when Solo Free-For-All */}
+            {gameFormat === 'freeForAll' && (
+              <>
+                <Text style={styles.label}>{t.setupPlayers}</Text>
+                <View style={styles.segmented}>
+                  {([2, 3, 4, 5] as DurakPlayerCount[]).map((cnt) => {
+                    const active = playerCount === cnt;
+                    return (
+                      <Pressable
+                        key={cnt}
+                        onPress={() => handleSelectPlayers(cnt)}
+                        style={[styles.segBtn, active && styles.segBtnActive]}
+                      >
+                        <Text style={[styles.segText, active && styles.segTextActive]}>
+                          {cnt}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
+            {/* Mode: Podkidnoy vs Perevodnoy (available in BOTH Solo and 2v2!) */}
             <Text style={styles.label}>{t.setupMode}</Text>
             <View style={styles.segmented}>
               {(['podkidnoy', 'perevodnoy'] as DurakMode[]).map((m) => {
@@ -88,35 +154,30 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
               })}
             </View>
 
-            <Text style={styles.label}>{t.setupPlayers}</Text>
-            <View style={styles.segmented}>
-              {([2, 3, 4] as DurakPlayerCount[]).map((cnt) => {
-                const active = playerCount === cnt;
-                return (
-                  <Pressable
-                    key={cnt}
-                    onPress={() => setPlayerCount(cnt)}
-                    style={[styles.segBtn, active && styles.segBtnActive]}
-                  >
-                    <Text style={[styles.segText, active && styles.segTextActive]}>
-                      {t.playersCount(cnt)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
+            {/* Deck size (24 disabled for 5P) */}
             <Text style={styles.label}>{t.setupDeck}</Text>
             <View style={styles.segmented}>
               {([24, 36, 52] as DurakDeckSize[]).map((sz) => {
-                const active = deckSize === sz;
+                const disabled = effectivePlayers === 5 && sz === 24;
+                const active = effectiveDeck === sz;
                 return (
                   <Pressable
                     key={sz}
+                    disabled={disabled}
                     onPress={() => setDeckSize(sz)}
-                    style={[styles.segBtn, active && styles.segBtnActive]}
+                    style={[
+                      styles.segBtn,
+                      active && styles.segBtnActive,
+                      disabled && styles.segBtnDisabled,
+                    ]}
                   >
-                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                    <Text
+                      style={[
+                        styles.segText,
+                        active && styles.segTextActive,
+                        disabled && styles.segTextDisabled,
+                      ]}
+                    >
                       {t.cardsCount(sz)}
                     </Text>
                   </Pressable>
@@ -124,45 +185,87 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
               })}
             </View>
 
+            {/* 5 or 6 cards before first Бито */}
+            <Text style={styles.label}>{t.setupFirstBoutLimit}</Text>
+            <View style={styles.segmented}>
+              {[
+                { key: true, label: t.fiveCardsLabel },
+                { key: false, label: t.sixCardsLabel },
+              ].map((opt) => {
+                const active = firstBoutLimitFive === opt.key;
+                return (
+                  <Pressable
+                    key={String(opt.key)}
+                    onPress={() => setFirstBoutLimitFive(opt.key)}
+                    style={[styles.segBtn, active && styles.segBtnActive]}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Individual AI levels */}
             <Text style={styles.label}>{t.setupAiLevels}</Text>
             <View style={styles.botList}>
-              {activeBots.map((seat) => (
-                <View key={seat} style={styles.botRow}>
-                  <Text style={styles.botName}>{t.seatNames[seat]}</Text>
-                  <View style={styles.botSeg}>
-                    {diffs.map((d) => {
-                      const active = aiSeats[seat] === d;
-                      return (
-                        <Pressable
-                          key={d}
-                          onPress={() =>
-                            setAiSeats((prev) => ({ ...prev, [seat]: d }))
-                          }
-                          style={[styles.miniBtn, active && styles.miniBtnActive]}
+              {activeBots.map((seat) => {
+                const isPartner = gameFormat === 'teams2v2' && seat === 2;
+                return (
+                  <View key={seat} style={styles.botRow}>
+                    <View style={styles.botNameCol}>
+                      <Text style={styles.botName}>
+                        {isPartner ? t.partnerLabel : t.seatNames[seat]}
+                      </Text>
+                      {gameFormat === 'teams2v2' && (
+                        <Text
+                          style={[
+                            styles.botRoleHint,
+                            isPartner && styles.botPartnerHint,
+                          ]}
                         >
-                          <Text
-                            style={[
-                              styles.miniText,
-                              active && styles.miniTextActive,
-                            ]}
+                          {isPartner ? t.seatNames[seat] : t.opponentLabel}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={styles.botSeg}>
+                      {diffs.map((d) => {
+                        const active = aiSeats[seat] === d;
+                        return (
+                          <Pressable
+                            key={d}
+                            onPress={() =>
+                              setAiSeats((prev) => ({ ...prev, [seat]: d }))
+                            }
+                            style={[styles.miniBtn, active && styles.miniBtnActive]}
                           >
-                            {t.aiDifficultyLabels[d]}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                            <Text
+                              style={[
+                                styles.miniText,
+                                active && styles.miniTextActive,
+                              ]}
+                            >
+                              {t.aiDifficultyLabels[d]}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
                   </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
           </ScrollView>
 
           <Pressable
             onPress={() =>
               onStart({
+                gameFormat,
                 mode,
-                playerCount,
-                deckSize,
+                playerCount: effectivePlayers,
+                deckSize: effectiveDeck,
+                firstBoutLimitFive,
                 aiSeatDifficulties: aiSeats,
               })
             }
@@ -186,7 +289,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 450,
     maxHeight: '90%',
     backgroundColor: PALETTE.surfacePanel,
     borderRadius: 20,
@@ -239,20 +342,27 @@ const styles = StyleSheet.create({
     borderColor: PALETTE.surfaceBorder,
     borderRadius: 11,
     paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: 'center',
   },
   segBtnActive: {
     backgroundColor: PALETTE.gold,
     borderColor: PALETTE.gold,
   },
+  segBtnDisabled: {
+    opacity: 0.35,
+  },
   segText: {
     color: PALETTE.textSecondary,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   segTextActive: {
     color: '#191204',
     fontWeight: '900',
+  },
+  segTextDisabled: {
+    color: PALETTE.textMuted,
   },
   botList: {
     gap: 8,
@@ -267,11 +377,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
+  botNameCol: {
+    width: 78,
+  },
   botName: {
     color: PALETTE.textPrimary,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '800',
-    width: 68,
+  },
+  botRoleHint: {
+    color: PALETTE.textMuted,
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  botPartnerHint: {
+    color: '#69E09C',
   },
   botSeg: {
     flex: 1,

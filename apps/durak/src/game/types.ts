@@ -8,20 +8,26 @@ import {
   Suit,
 } from '@card-games/core';
 
+export type DurakGameFormat = 'freeForAll' | 'teams2v2';
 export type DurakMode = 'podkidnoy' | 'perevodnoy';
 export type DurakDeckSize = 24 | 36 | 52;
-export type DurakPlayerCount = 2 | 3 | 4;
+export type DurakPlayerCount = 2 | 3 | 4 | 5;
 export type ThrowInScope = 'neighbors' | 'all';
-export type Seat = 0 | 1 | 2 | 3;
-export type BotSeat = 1 | 2 | 3;
+export type Seat = 0 | 1 | 2 | 3 | 4;
+export type BotSeat = 1 | 2 | 3 | 4;
+export type DurakTeam = 'A' | 'B';
 
 export interface DurakSettings {
+  /** Single-player Free-For-All (2..5 players) or 2 vs 2 Teams (4 players) */
+  gameFormat: DurakGameFormat;
+  /** Podkidnoy (Throw-in) or Perevodnoy (Transferable — works in both FFA and 2v2) */
   mode: DurakMode;
   deckSize: DurakDeckSize;
+  /** Number of players for Free-For-All (2..5); 2v2 always uses 4 players */
   playerCount: DurakPlayerCount;
-  /** Classic Russian rule: max 5 attack cards until the first successful "Бито" */
+  /** Max attack cards before the first successful "Бито": true = 5 cards, false = 6 cards */
   firstBoutLimitFive: boolean;
-  /** In 3–4 player games: only neighbors of defender or all non-defenders can throw in */
+  /** In 3–5 player FFA games: only neighbors of defender or all non-defenders can throw in */
   throwInScope: ThrowInScope;
   aiDifficulty: AiDifficulty;
   aiSeatDifficulties: Record<BotSeat, AiDifficulty>;
@@ -48,6 +54,7 @@ export type BoutResult = 'beaten' | 'taken';
 
 export interface DurakState {
   phase: DurakPhase;
+  gameFormat: DurakGameFormat;
   playerCount: DurakPlayerCount;
   seats: Seat[];
   deck: Card[];
@@ -69,8 +76,10 @@ export interface DurakState {
   lastBoutResult: BoutResult | null;
   /** Seats in order they went out (emptied hand) */
   finishedOrder: Seat[];
-  /** The player left holding cards at game over (null = Draw / Ничья) */
+  /** In FFA: the player left holding cards (null = Draw). In 2v2: last seat of losing team (null = Draw). */
   loserSeat: Seat | null;
+  /** In 2v2: the losing team ('A' or 'B'), or null in FFA / Draw */
+  loserTeam: DurakTeam | null;
   /** Cumulative session tally */
   sessionWins: number;
   sessionLosses: number;

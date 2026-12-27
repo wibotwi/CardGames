@@ -116,8 +116,10 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                                 : t.statsDrawTag}
                           </Text>
                           <Text style={styles.meta}>
-                            {t.modeLabels[g.mode]} · {t.cardsCount(g.deckSize)} ·{' '}
-                            {t.playersCount(g.playerCount)}
+                            {g.gameFormat === 'teams2v2'
+                              ? `${t.formatShortLabels.teams2v2} · `
+                              : `${t.playersCount(g.playerCount)} · `}
+                            {t.modeLabels[g.mode]} · {t.cardsCount(g.deckSize)}
                           </Text>
                         </View>
                         <Text style={styles.dateText}>{dateStr}</Text>

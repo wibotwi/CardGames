@@ -6,14 +6,18 @@ import {
 } from '@card-games/core';
 import {
   BotSeat,
+  DurakDeckSize,
+  DurakGameFormat,
   DurakPlayerCount,
   DurakSettings,
   DurakState,
+  DurakTeam,
   Seat,
   TablePair,
 } from './types';
 
 export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
+  gameFormat: 'freeForAll',
   mode: 'podkidnoy',
   deckSize: 36,
   playerCount: 2,
@@ -24,6 +28,7 @@ export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
     1: 'medium',
     2: 'medium',
     3: 'medium',
+    4: 'medium',
   },
   aiSpeed: 'normal',
   cardFaceStyle: 'classic',
@@ -31,10 +36,46 @@ export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
   language: 'ru',
 };
 
-export function getSeatsForCount(count: DurakPlayerCount): Seat[] {
-  if (count === 2) return [0, 2]; // Human bottom (0), Opponent across (2)
-  if (count === 3) return [0, 1, 3]; // Human bottom (0), West (1), East (3)
-  return [0, 1, 2, 3];
+/**
+ * Clockwise seat order around the table:
+ * - 2P: [0 (Bottom), 2 (Top)]
+ * - 3P: [0 (Bottom), 1 (Left), 3 (Right)]
+ * - 4P / 2v2: [0 (Bottom, Team A), 1 (Left, Team B), 2 (Top, Team A), 3 (Right, Team B)]
+ * - 5P: [0 (Bottom), 1 (Left), 2 (Top-Left), 4 (Top-Right), 3 (Right)]
+ */
+export function getSeatsForConfig(
+  format: DurakGameFormat,
+  count: DurakPlayerCount
+): Seat[] {
+  if (format === 'teams2v2') return [0, 1, 2, 3];
+  if (count === 2) return [0, 2];
+  if (count === 3) return [0, 1, 3];
+  if (count === 4) return [0, 1, 2, 3];
+  return [0, 1, 2, 4, 3];
+}
+
+export function getEffectiveDeckSize(
+  deckSize: DurakDeckSize,
+  playerCount: DurakPlayerCount
+): DurakDeckSize {
+  // 5 players × 6 cards = 30 cards, so 24-card deck is impossible for 5 players
+  if (playerCount === 5 && deckSize === 24) {
+    return 36;
+  }
+  return deckSize;
+}
+
+export function getTeamForSeat(seat: Seat): DurakTeam {
+  return seat === 0 || seat === 2 ? 'A' : 'B';
+}
+
+export function areTeammates(
+  format: DurakGameFormat,
+  a: Seat,
+  b: Seat
+): boolean {
+  if (format !== 'teams2v2') return a === b;
+  return getTeamForSeat(a) === getTeamForSeat(b);
 }
 
 export function getAiDifficultyForSeat(
@@ -90,12 +131,6 @@ export function getActiveSeats(state: Pick<DurakState, 'seats' | 'hands'>): Seat
   return state.seats.filter((seat) => state.hands[seat].length > 0);
 }
 
-export function getNextSeatInList(list: readonly Seat[], current: Seat): Seat {
-  const idx = list.indexOf(current);
-  if (idx === -1) return list[0];
-  return list[(idx + 1) % list.length];
-}
-
 export function getNextActiveSeatAfter(
   seats: readonly Seat[],
   hands: Record<Seat, Card[]>,
@@ -108,6 +143,27 @@ export function getNextActiveSeatAfter(
     if (hands[candidate].length > 0) {
       return candidate;
     }
+  }
+  return null;
+}
+
+/**
+ * Finds the next valid defender clockwise after `attackerSeat`.
+ * In 2v2 mode, a player NEVER attacks their own teammate — always picks the next active opponent.
+ */
+export function getNextValidDefenderAfter(
+  format: DurakGameFormat,
+  seats: readonly Seat[],
+  hands: Record<Seat, Card[]>,
+  attackerSeat: Seat
+): Seat | null {
+  const startIdx = seats.indexOf(attackerSeat);
+  if (startIdx === -1) return null;
+  for (let offset = 1; offset < seats.length; offset++) {
+    const candidate = seats[(startIdx + offset) % seats.length];
+    if (hands[candidate].length === 0) continue;
+    if (areTeammates(format, attackerSeat, candidate)) continue;
+    return candidate;
   }
   return null;
 }
@@ -151,27 +207,31 @@ export function getRanksOnTable(table: readonly TablePair[]): Set<Card['rank']> 
 /**
  * Returns the ordered list of seats eligible to throw in cards during the current bout,
  * starting with the primary attacker and continuing clockwise.
+ * - In 2v2: ONLY active opponents of `defenderSeat` may throw in (never defender's partner!).
+ * - In FFA: respects `throwInScope` (`neighbors` vs `all`).
  */
 export function getEligibleThrowInSeats(state: DurakState): Seat[] {
   const active = getActiveSeats(state);
-  const nonDefenders = active.filter((s) => s !== state.defenderSeat);
-  if (nonDefenders.length === 0) return [];
-
-  // Re-order starting from attackerSeat clockwise
-  const ordered: Seat[] = [];
   const startIdx = state.seats.indexOf(state.attackerSeat);
+
+  const ordered: Seat[] = [];
   for (let offset = 0; offset < state.seats.length; offset++) {
     const seat = state.seats[(startIdx + offset) % state.seats.length];
     if (seat === state.defenderSeat) continue;
     if (state.hands[seat].length === 0) continue;
+    if (areTeammates(state.gameFormat, seat, state.defenderSeat)) continue;
     ordered.push(seat);
+  }
+
+  if (state.gameFormat === 'teams2v2') {
+    return ordered;
   }
 
   if (state.settings.throwInScope === 'all' || active.length <= 3) {
     return ordered;
   }
 
-  // Neighbors only in 4-player games: left & right active neighbors of defenderSeat
+  // Neighbors only in 4–5 player FFA games: left & right active neighbors of defenderSeat
   const defIdx = active.indexOf(state.defenderSeat);
   if (defIdx === -1) return ordered;
   const leftNeighbor = active[(defIdx - 1 + active.length) % active.length];
@@ -218,16 +278,18 @@ export function getLegalDefenseCardsForPair(
 
 /**
  * Returns cards from `defenderSeat`'s hand that can legally TRANSFER the attack
- * in Perevodnoy (Переводной) mode.
+ * in Perevodnoy (Переводной) mode — works in BOTH FFA (2–5P) and 2v2 Teams!
+ * In 2v2 Teams, the attack always transfers to the next active OPPONENT clockwise
+ * (never onto your own partner).
  */
 export function getLegalTransferCards(state: DurakState): Card[] {
   if (state.settings.mode !== 'perevodnoy') return [];
   if (state.phase !== 'defend') return [];
   if (state.table.length === 0) return [];
-  // Cannot transfer once any card on the table has already been beaten
   if (state.table.some((p) => p.defense !== null)) return [];
 
-  const nextDef = getNextActiveSeatAfter(
+  const nextDef = getNextValidDefenderAfter(
+    state.gameFormat,
     state.seats,
     state.hands,
     state.defenderSeat
@@ -246,9 +308,6 @@ export function getLegalTransferCards(state: DurakState): Card[] {
   return state.hands[state.defenderSeat].filter((c) => c.rank === attackRank);
 }
 
-/**
- * Returns all undefended pair indices on the table.
- */
 export function getUndefendedIndices(table: readonly TablePair[]): number[] {
   const out: number[] = [];
   table.forEach((p, idx) => {
@@ -257,10 +316,6 @@ export function getUndefendedIndices(table: readonly TablePair[]): number[] {
   return out;
 }
 
-/**
- * Returns all cards in the defender's hand that can either beat ANY undefended attack card
- * OR legally transfer the attack.
- */
 export function getAllPlayableDefenseCards(state: DurakState): Card[] {
   if (state.phase !== 'defend') return [];
   const ids = new Set<string>();

@@ -29,6 +29,15 @@ export async function loadSavedDurakGame(): Promise<DurakState | null> {
   }
   return {
     ...parsed,
+    gameFormat: parsed.gameFormat ?? 'freeForAll',
+    loserTeam: parsed.loserTeam ?? null,
+    hands: {
+      0: parsed.hands[0] ?? [],
+      1: parsed.hands[1] ?? [],
+      2: parsed.hands[2] ?? [],
+      3: parsed.hands[3] ?? [],
+      4: parsed.hands[4] ?? [],
+    },
     settings: {
       ...DEFAULT_DURAK_SETTINGS,
       ...parsed.settings,

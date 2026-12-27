@@ -75,8 +75,10 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
               >
                 <Text style={styles.primaryBtnTitle}>{t.menuContinueGame}</Text>
                 <Text style={styles.savedPreview}>
-                  {t.modeLabels[savedGame.settings.mode]} ·{' '}
-                  {t.playersCount(savedGame.playerCount)} ·{' '}
+                  {savedGame.gameFormat === 'teams2v2'
+                    ? t.formatShortLabels.teams2v2
+                    : t.playersCount(savedGame.playerCount)}{' '}
+                  · {t.modeLabels[savedGame.settings.mode]} ·{' '}
                   {t.deckCountLabel(savedGame.deck.length)}
                 </Text>
               </Pressable>
