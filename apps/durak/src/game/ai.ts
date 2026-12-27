@@ -1,0 +1,190 @@
+import { Card } from '@card-games/core';
+import {
+  getAiDifficultyForSeat,
+  getCardRankPower,
+  getLegalAttackCards,
+  getLegalDefenseCardsForPair,
+  getLegalTransferCards,
+  getUndefendedIndices,
+  isTrumpCard,
+} from './rules';
+import { DurakState, Seat } from './types';
+
+function cardValueScore(card: Card, trumpSuit: DurakState['trumpSuit']): number {
+  const base = getCardRankPower(card);
+  return isTrumpCard(card, trumpSuit) ? base + 20 : base;
+}
+
+export type AiAttackDecision =
+  | { type: 'play'; cardId: string }
+  | { type: 'pass' };
+
+export type AiDefenseDecision =
+  | { type: 'transfer'; cardId: string }
+  | { type: 'defend'; targetIndex: number; cardId: string }
+  | { type: 'take' };
+
+/**
+ * Chooses an attack or throw-in action for an AI seat.
+ */
+export function chooseAiAttackAction(
+  state: DurakState,
+  seat: Seat,
+  rng: () => number = Math.random
+): AiAttackDecision {
+  const legal = getLegalAttackCards(state, seat);
+  if (legal.length === 0) {
+    return { type: 'pass' };
+  }
+
+  const difficulty = getAiDifficultyForSeat(state.settings, seat);
+  const deckLeft = state.deck.length;
+  const isEndgame = deckLeft === 0;
+
+  // Opening lead (must play 1 card)
+  if (state.table.length === 0) {
+    if (difficulty === 'easy' && rng() < 0.35) {
+      const pick = legal[Math.floor(rng() * legal.length)];
+      return { type: 'play', cardId: pick.id };
+    }
+
+    // Medium / Hard: prefer lowest non-trump; on Hard prefer leading a pair if cheap
+    const sorted = [...legal].sort(
+      (a, b) => cardValueScore(a, state.trumpSuit) - cardValueScore(b, state.trumpSuit)
+    );
+
+    if (difficulty === 'hard') {
+      const counts = new Map<Card['rank'], Card[]>();
+      for (const c of sorted) {
+        if (!isTrumpCard(c, state.trumpSuit)) {
+          const list = counts.get(c.rank) ?? [];
+          list.push(c);
+          counts.set(c.rank, list);
+        }
+      }
+      let bestPairCard: Card | null = null;
+      let bestPairScore = Infinity;
+      for (const cards of counts.values()) {
+        if (cards.length >= 2) {
+          const score = cardValueScore(cards[0], state.trumpSuit);
+          if (score < bestPairScore && getCardRankPower(cards[0]) <= 11) {
+            bestPairScore = score;
+            bestPairCard = cards[0];
+          }
+        }
+      }
+      if (bestPairCard) {
+        return { type: 'play', cardId: bestPairCard.id };
+      }
+    }
+
+    return { type: 'play', cardId: sorted[0].id };
+  }
+
+  // Throw-in decision (optional!)
+  const sorted = [...legal].sort(
+    (a, b) => cardValueScore(a, state.trumpSuit) - cardValueScore(b, state.trumpSuit)
+  );
+  const cheapest = sorted[0];
+  const cheapestIsTrump = isTrumpCard(cheapest, state.trumpSuit);
+  const cheapestPower = getCardRankPower(cheapest);
+
+  if (difficulty === 'easy') {
+    if (cheapestIsTrump && deckLeft > 6) return { type: 'pass' };
+    return rng() < 0.7 ? { type: 'play', cardId: cheapest.id } : { type: 'pass' };
+  }
+
+  // On Medium / Hard:
+  // If defender is already taking, freely throw in non-trumps (and weak trumps in endgame)
+  if (state.defenderTaking) {
+    if (!cheapestIsTrump && (isEndgame || cheapestPower <= 11)) {
+      return { type: 'play', cardId: cheapest.id };
+    }
+    if (isEndgame && cheapestIsTrump && state.hands[seat].length <= 2) {
+      return { type: 'play', cardId: cheapest.id };
+    }
+    return { type: 'pass' };
+  }
+
+  // Normal throw-in against active defender
+  if (!cheapestIsTrump) {
+    if (isEndgame || cheapestPower <= (difficulty === 'hard' ? 12 : 11)) {
+      return { type: 'play', cardId: cheapest.id };
+    }
+  } else if (isEndgame && (state.hands[seat].length <= 3 || cheapestPower <= 9)) {
+    return { type: 'play', cardId: cheapest.id };
+  }
+
+  return { type: 'pass' };
+}
+
+/**
+ * Chooses a defense, Perevodnoy transfer, or Take action for an AI defender.
+ */
+export function chooseAiDefenseAction(
+  state: DurakState,
+  rng: () => number = Math.random
+): AiDefenseDecision {
+  const defSeat = state.defenderSeat;
+  const difficulty = getAiDifficultyForSeat(state.settings, defSeat);
+  const deckLeft = state.deck.length;
+  const undefended = getUndefendedIndices(state.table);
+  if (undefended.length === 0) return { type: 'take' };
+
+  // 1. In Perevodnoy mode, consider transferring first!
+  const transfers = getLegalTransferCards(state);
+  if (transfers.length > 0) {
+    const sortedTransfers = [...transfers].sort(
+      (a, b) => cardValueScore(a, state.trumpSuit) - cardValueScore(b, state.trumpSuit)
+    );
+    const bestTransfer = sortedTransfers[0];
+    const transferIsTrump = isTrumpCard(bestTransfer, state.trumpSuit);
+    if (
+      !transferIsTrump ||
+      deckLeft <= 4 ||
+      state.table.length >= 2 ||
+      (difficulty === 'easy' && rng() < 0.5)
+    ) {
+      return { type: 'transfer', cardId: bestTransfer.id };
+    }
+  }
+
+  // 2. Find cheapest legal cover for the strongest undefended attack card first
+  const sortedTargets = [...undefended].sort((a, b) => {
+    const ca = state.table[a].attack;
+    const cb = state.table[b].attack;
+    return cardValueScore(cb, state.trumpSuit) - cardValueScore(ca, state.trumpSuit);
+  });
+
+  const targetIndex = sortedTargets[0];
+  const legalCovers = getLegalDefenseCardsForPair(state, targetIndex);
+  if (legalCovers.length === 0) {
+    return { type: 'take' };
+  }
+
+  const sortedCovers = [...legalCovers].sort(
+    (a, b) => cardValueScore(a, state.trumpSuit) - cardValueScore(b, state.trumpSuit)
+  );
+  const bestCover = sortedCovers[0];
+
+  // On Medium / Hard, if deck is still large and we'd have to burn a very high trump (K/A)
+  // against a cheap card early, strategically take instead!
+  if (
+    difficulty !== 'easy' &&
+    deckLeft >= 12 &&
+    isTrumpCard(bestCover, state.trumpSuit) &&
+    getCardRankPower(bestCover) >= 13 &&
+    !isTrumpCard(state.table[targetIndex].attack, state.trumpSuit) &&
+    state.table.length <= 2
+  ) {
+    return { type: 'take' };
+  }
+
+  // On Easy, occasionally pick a random valid defense
+  if (difficulty === 'easy' && sortedCovers.length > 1 && rng() < 0.3) {
+    const pick = sortedCovers[Math.floor(rng() * sortedCovers.length)];
+    return { type: 'defend', targetIndex, cardId: pick.id };
+  }
+
+  return { type: 'defend', targetIndex, cardId: bestCover.id };
+}

@@ -1,0 +1,18 @@
+# CardGames Monorepo
+
+Shared React Native / Expo monorepo for classic card games, built with npm workspaces + TypeScript.
+
+## Structure
+
+- `packages/card-core` (`@card-games/core`): Shared `Suit`, `Rank` (`2`–`A`), `Card` types, standard 24/32/36/52-card deck generators, Fisher-Yates shuffle, RU/EN suit/rank labels, and typed `AsyncStorage` JSON helpers.
+- `packages/card-ui` (`@card-games/ui`): Shared illustrated playing card face decks (Classic, Russian Atlas, Modern 4-Color), 8 patterned card backs, `PlayingCard`, `CardBack`, `CardFacePickerModal`, `CardBackPickerModal`, `TabbedRulesModal`, responsive `useTableLayout`, felt `PALETTE`, and haptic feedback helpers.
+- `apps/kozel` (`com.wibotwi.kozel`): **Kozel (Козёл)** 2v2 Russian trick-taking card game.
+- `apps/durak` (`com.wibotwi.durak`): **Durak (Дурак)** — Подкидной & Переводной, 24/36/52 decks, 2–4 players, Easy/Medium/Hard AI.
+
+## Commands
+
+```bash
+npm install
+npm run typecheck   # Type-check all apps & packages
+npm test            # Run Vitest suites across all apps
+```
