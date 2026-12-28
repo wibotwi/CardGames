@@ -48,6 +48,8 @@ import {
   getTrumpCardsInHand,
   isTrump,
   resolveTrick,
+  sortHand,
+  sortHandPreTrump,
 } from '../rules';
 import { getTeamDisplay } from '../teamDisplay';
 import { AiDifficulty, ScoringMode, Seat, TopTrumpMode } from '../types';
@@ -1282,6 +1284,66 @@ describe('v1.4.0 Rules: <=13 pts redeal, 4 Queens order/reshuffle, clear score, 
     expect(getSuitNames('ru', 'kresti').spades).toBe('Пики ♠\uFE0E');
     expect(formatPartnerName('Борис', 'ru')).toBe('Борис (напарник)');
     expect(formatPartnerName('Boris', 'en')).toBe('Boris (partner)');
+  });
+
+  it('sorts Kozel hand by suit, by value (trumps left), and by value (trump suit mixed in)', () => {
+    const hand = [
+      createCard('diamonds', '9'),
+      createCard('hearts', 'K'), // trump suit (hearts)
+      createCard('spades', 'A'),
+      createCard('clubs', 'Q'), // permanent trump
+      createCard('hearts', '10'), // trump suit (hearts)
+      createCard('diamonds', 'A'),
+      createCard('spades', '8'),
+    ];
+
+    // By suit (default): permanent trumps + trump suit on left, then plain suits grouped
+    expect(sortHand(hand, 'hearts', 'seven', 'suit').map((c) => c.id)).toEqual([
+      'Q_clubs',
+      '10_hearts',
+      'K_hearts',
+      'A_spades',
+      '8_spades',
+      'A_diamonds',
+      '9_diamonds',
+    ]);
+
+    // By value, trump suit separate on left: all trumps left, plain cards by value descending
+    expect(
+      sortHand(hand, 'hearts', 'seven', 'value', 'left').map((c) => c.id)
+    ).toEqual([
+      'Q_clubs',
+      '10_hearts',
+      'K_hearts',
+      'A_spades',
+      'A_diamonds',
+      '9_diamonds',
+      '8_spades',
+    ]);
+
+    // By value, trump suit mixed in: permanent trumps left, trump-suit cards mixed in by value
+    expect(
+      sortHand(hand, 'hearts', 'seven', 'value', 'mixed').map((c) => c.id)
+    ).toEqual([
+      'Q_clubs',
+      'A_spades',
+      'A_diamonds',
+      '10_hearts',
+      'K_hearts',
+      '9_diamonds',
+      '8_spades',
+    ]);
+
+    // Pre-trump value sort: permanent trumps left, remaining cards by value descending
+    expect(sortHandPreTrump(hand, 'seven', 'value').map((c) => c.id)).toEqual([
+      'Q_clubs',
+      'A_spades',
+      'A_diamonds',
+      '10_hearts',
+      'K_hearts',
+      '9_diamonds',
+      '8_spades',
+    ]);
   });
 });
 

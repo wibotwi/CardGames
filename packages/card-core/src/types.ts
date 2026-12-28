@@ -40,3 +40,5 @@ export type ClubsNaming = 'trefy' | 'kresti';
 export type AiDifficulty = 'easy' | 'medium' | 'hard';
 export type AiSpeed = 'fast' | 'normal' | 'relaxed';
 export type AnimationSpeed = 'slow' | 'normal' | 'fast' | 'fastest';
+export type HandSortMode = 'suit' | 'value';
+export type ValueSortTrumpPlacement = 'left' | 'mixed';

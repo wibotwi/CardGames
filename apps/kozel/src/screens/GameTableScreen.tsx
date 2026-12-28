@@ -53,6 +53,8 @@ import {
   getLegalMoves,
   getLegalSwapReturnCards,
   isSeatTrumpOwner,
+  sortHand,
+  sortHandPreTrump,
   SUITS,
 } from '../game/rules';
 import { getTeamDisplay } from '../game/teamDisplay';
@@ -1602,10 +1604,26 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
           ]}
         >
           <View style={styles.handRow}>
-            {state.hands[0].map((card, index) => {
-              const playable = playableIds.has(card.id);
-              const dimmed = (isHumanTurn || isPickingSwapReturn) && !playable;
-              const total = state.hands[0].length;
+            {(() => {
+              const sortMode = state.settings.handSortMode ?? 'suit';
+              const valueSortTrumps = state.settings.valueSortTrumps ?? 'left';
+              const humanHand = trumpPending
+                ? sortHandPreTrump(
+                    state.hands[0],
+                    state.roundTopTrumpMode,
+                    sortMode
+                  )
+                : sortHand(
+                    state.hands[0],
+                    displayedTrumpSuit,
+                    state.roundTopTrumpMode,
+                    sortMode,
+                    valueSortTrumps
+                  );
+              return humanHand.map((card, index) => {
+                const playable = playableIds.has(card.id);
+                const dimmed = (isHumanTurn || isPickingSwapReturn) && !playable;
+                const total = humanHand.length;
               const centerOffset = index - (total - 1) / 2;
               const tiltDeg = isCompactLandscape
                 ? centerOffset * 1.1
@@ -1644,7 +1662,8 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                   />
                 </View>
               );
-            })}
+            });
+            })()}
           </View>
         </View>
 

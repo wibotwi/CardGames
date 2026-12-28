@@ -306,6 +306,30 @@ describe('Durak v1.2 enhancements: hand sorting, action metadata, multi-card tra
       '7_clubs',
       '9_diamonds',
     ]);
+
+    // Sort by value with trumps separate on the left
+    const byValueLeft = sortDurakHand(hand, 'hearts', 'value', 'left');
+    expect(byValueLeft.map((c) => c.id)).toEqual([
+      '6_hearts',
+      'K_hearts',
+      '7_clubs',
+      '8_spades',
+      '9_diamonds',
+      'A_spades',
+    ]);
+
+    // Sort by value with trumps mixed in (trump comes first on rank tie)
+    const handWithTie = [...hand, createCard('spades', '6')];
+    const byValueMixed = sortDurakHand(handWithTie, 'hearts', 'value', 'mixed');
+    expect(byValueMixed.map((c) => c.id)).toEqual([
+      '6_hearts',
+      '6_spades',
+      '7_clubs',
+      '8_spades',
+      '9_diamonds',
+      'K_hearts',
+      'A_spades',
+    ]);
   });
 
   it('allows choosing any specific transfer card when holding multiple matching-rank cards', () => {

@@ -1,3 +1,4 @@
+import { HandSortMode, ValueSortTrumpPlacement } from '@card-games/core';
 import {
   Card,
   CompletedTrick,
@@ -47,6 +48,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   },
   aiSpeed: 'normal',
   animationSpeed: 'normal',
+  handSortMode: 'suit',
+  valueSortTrumps: 'left',
   cardFaceStyle: 'classic',
   cardBackStyle: 'crimson',
   language: 'ru',
@@ -276,7 +279,9 @@ export function getOrderedTrumpCards(
 export function sortHand(
   hand: Card[],
   trumpSuit: Suit = 'clubs',
-  topTrumpMode: TopTrumpMode = 'seven'
+  topTrumpMode: TopTrumpMode = 'seven',
+  sortMode: HandSortMode = 'suit',
+  valueSortTrumps: ValueSortTrumpPlacement = 'left'
 ): Card[] {
   const suitOrder: Record<Suit, number> = {
     spades: 1,
@@ -285,6 +290,44 @@ export function sortHand(
     clubs: 4,
   };
   return [...hand].sort((a, b) => {
+    if (sortMode === 'value') {
+      if (valueSortTrumps === 'mixed') {
+        const aPerm =
+          isTopTrump(a, topTrumpMode) || isPermanentFaceCard(a, topTrumpMode);
+        const bPerm =
+          isTopTrump(b, topTrumpMode) || isPermanentFaceCard(b, topTrumpMode);
+        if (aPerm && bPerm) {
+          return (
+            getTrumpPower(b, trumpSuit, topTrumpMode) -
+            getTrumpPower(a, trumpSuit, topTrumpMode)
+          );
+        }
+        if (aPerm) return -1;
+        if (bPerm) return 1;
+        const rankDiff = PLAIN_RANK_STRENGTH[b.rank] - PLAIN_RANK_STRENGTH[a.rank];
+        if (rankDiff !== 0) return rankDiff;
+        const aTrumpSuit = a.suit === trumpSuit;
+        const bTrumpSuit = b.suit === trumpSuit;
+        if (aTrumpSuit !== bTrumpSuit) return aTrumpSuit ? -1 : 1;
+        return suitOrder[a.suit] - suitOrder[b.suit];
+      }
+
+      // valueSortTrumps === 'left': all trumps grouped on left, plain cards sorted by value descending
+      const aTrump = isTrump(a, trumpSuit, topTrumpMode);
+      const bTrump = isTrump(b, trumpSuit, topTrumpMode);
+      if (aTrump && bTrump) {
+        return (
+          getTrumpPower(b, trumpSuit, topTrumpMode) -
+          getTrumpPower(a, trumpSuit, topTrumpMode)
+        );
+      }
+      if (aTrump) return -1;
+      if (bTrump) return 1;
+      const rankDiff = PLAIN_RANK_STRENGTH[b.rank] - PLAIN_RANK_STRENGTH[a.rank];
+      if (rankDiff !== 0) return rankDiff;
+      return suitOrder[a.suit] - suitOrder[b.suit];
+    }
+
     const aTrump = isTrump(a, trumpSuit, topTrumpMode);
     const bTrump = isTrump(b, trumpSuit, topTrumpMode);
     if (aTrump && bTrump) {
@@ -304,7 +347,8 @@ export function sortHand(
 
 export function sortHandPreTrump(
   hand: Card[],
-  topTrumpMode: TopTrumpMode = 'seven'
+  topTrumpMode: TopTrumpMode = 'seven',
+  sortMode: HandSortMode = 'suit'
 ): Card[] {
   const suitOrder: Record<Suit, number> = {
     clubs: 1,
@@ -323,6 +367,11 @@ export function sortHandPreTrump(
     }
     if (aPerm) return -1;
     if (bPerm) return 1;
+    if (sortMode === 'value') {
+      const rankDiff = PLAIN_RANK_STRENGTH[b.rank] - PLAIN_RANK_STRENGTH[a.rank];
+      if (rankDiff !== 0) return rankDiff;
+      return suitOrder[a.suit] - suitOrder[b.suit];
+    }
     if (a.suit !== b.suit) return suitOrder[a.suit] - suitOrder[b.suit];
     return PLAIN_RANK_STRENGTH[b.rank] - PLAIN_RANK_STRENGTH[a.rank];
   });

@@ -12,6 +12,8 @@ import {
   AnimationSpeed,
   ClubsNaming,
   formatPartnerName,
+  HandSortMode,
+  ValueSortTrumpPlacement,
 } from '@card-games/core';
 import { createCard } from '../game/rules';
 import {
@@ -34,6 +36,7 @@ import {
   CLUBS_NAMING_STRINGS,
   CardBackPickerModal,
   CardFacePickerModal,
+  HAND_SORT_STRINGS,
   SETTINGS_SUBMENU_STRINGS,
 } from '@card-games/ui';
 import { CardBack, PlayingCard } from './PlayingCard';
@@ -93,15 +96,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const t = TRANSLATIONS[settings.language];
   const animText = ANIMATION_SPEED_STRINGS[settings.language];
+  const sortText = HAND_SORT_STRINGS[settings.language];
   const subText = SETTINGS_SUBMENU_STRINGS[settings.language];
   const clubsNaming: ClubsNaming = settings.clubsNaming ?? 'trefy';
   const animSpeed: AnimationSpeed = settings.animationSpeed ?? 'normal';
+  const handSortMode: HandSortMode = settings.handSortMode ?? 'suit';
+  const valueSortTrumps: ValueSortTrumpPlacement =
+    settings.valueSortTrumps ?? 'left';
 
   const animationSpeeds: { key: AnimationSpeed; label: string }[] = [
     { key: 'slow', label: animText.options.slow },
     { key: 'normal', label: animText.options.normal },
     { key: 'fast', label: animText.options.fast },
     { key: 'fastest', label: animText.options.fastest },
+  ];
+  const handSortOptions: { key: HandSortMode; label: string }[] = [
+    { key: 'suit', label: sortText.options.suit },
+    { key: 'value', label: sortText.options.value },
+  ];
+  const valueSortTrumpOptions: {
+    key: ValueSortTrumpPlacement;
+    label: string;
+  }[] = [
+    { key: 'left', label: sortText.trumpPlacementOptions.left },
+    { key: 'mixed', label: sortText.trumpPlacementOptions.mixed },
   ];
   const clubsNamingOptions: { key: ClubsNaming; label: string }[] = [
     { key: 'trefy', label: CLUBS_NAMING_STRINGS.options.trefy },
@@ -164,8 +182,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       : t.settingTopTrumpSeven;
   const advancedSummary =
     settings.language === 'ru'
-      ? `${topTrumpSummary} · ${CLUBS_NAMING_STRINGS.options[clubsNaming]} · ${animText.options[animSpeed]}`
-      : `${topTrumpSummary} · ${animText.options[animSpeed]}`;
+      ? `${sortText.options[handSortMode]} · ${topTrumpSummary} · ${CLUBS_NAMING_STRINGS.options[clubsNaming]} · ${animText.options[animSpeed]}`
+      : `${sortText.options[handSortMode]} · ${topTrumpSummary} · ${animText.options[animSpeed]}`;
 
   return (
     <Modal
@@ -610,6 +628,71 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   })}
                 </View>
                 <Text style={styles.helperText}>{t.settingTopTrumpNote}</Text>
+
+                <Text style={styles.label}>{sortText.label}</Text>
+                <View style={styles.segmented}>
+                  {handSortOptions.map((item) => {
+                    const active = handSortMode === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ handSortMode: item.key })}
+                        style={[
+                          styles.segmentBtn,
+                          active && styles.segmentBtnActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {handSortMode === 'value' && (
+                  <View style={styles.subSettingBox}>
+                    <Text style={styles.subSettingLabel}>
+                      {sortText.trumpPlacementLabel}
+                    </Text>
+                    <View style={styles.segmented}>
+                      {valueSortTrumpOptions.map((item) => {
+                        const active = valueSortTrumps === item.key;
+                        return (
+                          <Pressable
+                            key={item.key}
+                            onPress={() =>
+                              onUpdate({ valueSortTrumps: item.key })
+                            }
+                            style={[
+                              styles.segmentBtn,
+                              active && styles.segmentBtnActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.segmentText,
+                                active && styles.segmentTextActive,
+                              ]}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                            >
+                              {item.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <Text style={styles.helperText}>
+                      {sortText.trumpPlacementHint[valueSortTrumps]}
+                    </Text>
+                  </View>
+                )}
 
                 {settings.language === 'ru' && (
                   <>
@@ -1076,5 +1159,22 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontWeight: '700',
     paddingHorizontal: 4,
+  },
+  subSettingBox: {
+    marginTop: 8,
+    marginLeft: 8,
+    paddingLeft: 12,
+    paddingVertical: 8,
+    paddingRight: 8,
+    borderLeftWidth: 2,
+    borderLeftColor: 'rgba(229, 185, 78, 0.45)',
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    borderRadius: 10,
+  },
+  subSettingLabel: {
+    color: PALETTE.goldSoft,
+    fontSize: 11.5,
+    fontWeight: '700',
+    marginBottom: 6,
   },
 });

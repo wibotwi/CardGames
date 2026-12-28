@@ -107,6 +107,10 @@ export interface GameSettings {
   aiSeatDifficulties: Record<AiSeat, AiDifficulty>;
   aiSpeed: AiSpeed;
   animationSpeed: AnimationSpeed;
+  /** How player hand cards are sorted: by suit or by value */
+  handSortMode: import('@card-games/core').HandSortMode;
+  /** When sorting by value, keep trump suit cards separate on the left or mixed in by value */
+  valueSortTrumps: import('@card-games/core').ValueSortTrumpPlacement;
   cardFaceStyle: CardFaceStyle;
   cardBackStyle: CardBackStyle;
   language: Language;

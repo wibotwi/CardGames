@@ -6,8 +6,10 @@ import {
   CardBackStyle,
   CardFaceStyle,
   ClubsNaming,
+  HandSortMode,
   Language,
   Suit,
+  ValueSortTrumpPlacement,
 } from '@card-games/core';
 
 export type DurakGameFormat = 'freeForAll' | 'teams2v2';
@@ -40,6 +42,10 @@ export interface DurakSettings {
   aiSpeed: AiSpeed;
   /** Card movement & bout sweep animation speed ('fastest' disables animations completely) */
   animationSpeed: DurakAnimationSpeed;
+  /** How player hand cards are sorted: by suit or by value */
+  handSortMode: HandSortMode;
+  /** When sorting by value, keep trump suit cards separate on the left or mixed in by value */
+  valueSortTrumps: ValueSortTrumpPlacement;
   cardFaceStyle: CardFaceStyle;
   cardBackStyle: CardBackStyle;
   language: Language;

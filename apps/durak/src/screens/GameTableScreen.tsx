@@ -170,11 +170,16 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
   }, [state.phase]);
 
-  // Sorted legal transfer cards (trumps on the left to match hand order)
+  // Sorted legal transfer cards matching player hand sort preference
   const legalTransferCards = useMemo(
     () =>
       isHumanDefending
-        ? sortDurakHand(getLegalTransferCards(state), state.trumpSuit)
+        ? sortDurakHand(
+            getLegalTransferCards(state),
+            state.trumpSuit,
+            state.settings.handSortMode ?? 'suit',
+            state.settings.valueSortTrumps ?? 'left'
+          )
         : [],
     [isHumanDefending, state]
   );
@@ -765,10 +770,21 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   );
   const pairCardH = Math.round(pairCardW * 1.42);
 
-  // Human hand always sorted with trumps on the left
+  // Human hand sorted according to player's preference (updates live)
   const humanHand = useMemo(
-    () => sortDurakHand(state.hands[0], state.trumpSuit),
-    [state.hands, state.trumpSuit]
+    () =>
+      sortDurakHand(
+        state.hands[0],
+        state.trumpSuit,
+        state.settings.handSortMode ?? 'suit',
+        state.settings.valueSortTrumps ?? 'left'
+      ),
+    [
+      state.hands,
+      state.trumpSuit,
+      state.settings.handSortMode,
+      state.settings.valueSortTrumps,
+    ]
   );
   const handCardW = isCompactLandscape
     ? Math.max(46, Math.round(layout.handCardWidth * 0.94))

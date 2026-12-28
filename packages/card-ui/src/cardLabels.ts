@@ -3,7 +3,9 @@ import {
   CardBackStyle,
   CardFaceStyle,
   ClubsNaming,
+  HandSortMode,
   Language,
+  ValueSortTrumpPlacement,
 } from '@card-games/core';
 
 export interface CardStyleStrings {
@@ -18,6 +20,14 @@ export interface AnimationSpeedStrings {
   label: string;
   hint: string;
   options: Record<AnimationSpeed, string>;
+}
+
+export interface HandSortStrings {
+  label: string;
+  options: Record<HandSortMode, string>;
+  trumpPlacementLabel: string;
+  trumpPlacementOptions: Record<ValueSortTrumpPlacement, string>;
+  trumpPlacementHint: Record<ValueSortTrumpPlacement, string>;
 }
 
 export const CLUBS_NAMING_STRINGS = {
@@ -70,6 +80,41 @@ export const ANIMATION_SPEED_STRINGS: Record<Language, AnimationSpeedStrings> = 
       normal: 'Normal',
       fast: 'Fast',
       fastest: 'Fastest',
+    },
+  },
+};
+
+export const HAND_SORT_STRINGS: Record<Language, HandSortStrings> = {
+  ru: {
+    label: 'Сортировка карт',
+    options: {
+      suit: 'По масти',
+      value: 'По достоинству',
+    },
+    trumpPlacementLabel: 'Козырная масть',
+    trumpPlacementOptions: {
+      left: 'Отдельно слева',
+      mixed: 'Вместе со всеми',
+    },
+    trumpPlacementHint: {
+      left: 'Козырная масть собрана слева, остальные карты — по достоинству.',
+      mixed: 'Карты козырной масти перемешаны с остальными по достоинству.',
+    },
+  },
+  en: {
+    label: 'Card Sorting',
+    options: {
+      suit: 'By Suit',
+      value: 'By Value',
+    },
+    trumpPlacementLabel: 'Trump Suit Cards',
+    trumpPlacementOptions: {
+      left: 'Separate Left',
+      mixed: 'Mixed In',
+    },
+    trumpPlacementHint: {
+      left: 'Trump suit cards stay grouped on the left; other cards are sorted by value.',
+      mixed: 'Trump suit cards are mixed in with other suits by value.',
     },
   },
 };

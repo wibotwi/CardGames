@@ -1,8 +1,10 @@
 import {
   AiDifficulty,
   Card,
+  HandSortMode,
   STANDARD_RANK_POWER,
   Suit,
+  ValueSortTrumpPlacement,
 } from '@card-games/core';
 import {
   BotSeat,
@@ -33,6 +35,8 @@ export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
   },
   aiSpeed: 'normal',
   animationSpeed: 'normal',
+  handSortMode: 'suit',
+  valueSortTrumps: 'left',
   cardFaceStyle: 'classic',
   cardBackStyle: 'crimson',
   language: 'ru',
@@ -112,9 +116,17 @@ export function canBeatCard(
 }
 
 /**
- * Sorts a Durak hand: trumps on the left ascending, then plain suits grouped neatly ascending.
+ * Sorts a Durak hand according to user preference:
+ * - `suit`: trumps on the left ascending, then plain suits grouped neatly ascending.
+ * - `value` + `left`: trumps on the left ascending, then non-trumps sorted ascending by rank.
+ * - `value` + `mixed`: all cards sorted ascending by rank with trumps mixed in (trump first on rank tie).
  */
-export function sortDurakHand(hand: readonly Card[], trumpSuit: Suit): Card[] {
+export function sortDurakHand(
+  hand: readonly Card[],
+  trumpSuit: Suit,
+  sortMode: HandSortMode = 'suit',
+  valueSortTrumps: ValueSortTrumpPlacement = 'left'
+): Card[] {
   const suitOrder: Record<Suit, number> = {
     spades: 1,
     hearts: 2,
@@ -124,6 +136,17 @@ export function sortDurakHand(hand: readonly Card[], trumpSuit: Suit): Card[] {
   return [...hand].sort((a, b) => {
     const aTrump = a.suit === trumpSuit;
     const bTrump = b.suit === trumpSuit;
+
+    if (sortMode === 'value') {
+      if (valueSortTrumps === 'left' && aTrump !== bTrump) {
+        return aTrump ? -1 : 1;
+      }
+      const rankDiff = getCardRankPower(a) - getCardRankPower(b);
+      if (rankDiff !== 0) return rankDiff;
+      if (aTrump !== bTrump) return aTrump ? -1 : 1;
+      return suitOrder[a.suit] - suitOrder[b.suit];
+    }
+
     if (aTrump !== bTrump) return aTrump ? -1 : 1;
     if (a.suit !== b.suit) return suitOrder[a.suit] - suitOrder[b.suit];
     return getCardRankPower(a) - getCardRankPower(b);

@@ -13,7 +13,9 @@ import {
   ClubsNaming,
   createCard,
   formatPartnerName,
+  HandSortMode,
   Language,
+  ValueSortTrumpPlacement,
 } from '@card-games/core';
 import {
   ANIMATION_SPEED_STRINGS,
@@ -22,6 +24,7 @@ import {
   CardBack,
   CardBackPickerModal,
   CardFacePickerModal,
+  HAND_SORT_STRINGS,
   PALETTE,
   PlayingCard,
   SETTINGS_SUBMENU_STRINGS,
@@ -90,9 +93,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const t = DURAK_TRANSLATIONS[settings.language];
   const cardText = CARD_STYLE_STRINGS[settings.language];
   const animText = ANIMATION_SPEED_STRINGS[settings.language];
+  const sortText = HAND_SORT_STRINGS[settings.language];
   const subText = SETTINGS_SUBMENU_STRINGS[settings.language];
   const clubsNaming: ClubsNaming = settings.clubsNaming ?? 'trefy';
   const animSpeed: DurakAnimationSpeed = settings.animationSpeed ?? 'normal';
+  const handSortMode: HandSortMode = settings.handSortMode ?? 'suit';
+  const valueSortTrumps: ValueSortTrumpPlacement =
+    settings.valueSortTrumps ?? 'left';
   const effectiveFormat: DurakGameFormat = gameFormat ?? settings.gameFormat;
   const botSeats: BotSeat[] =
     activeBotSeats && activeBotSeats.length > 0 ? activeBotSeats : [1, 2, 3];
@@ -102,6 +109,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { key: 'normal', label: animText.options.normal },
     { key: 'fast', label: animText.options.fast },
     { key: 'fastest', label: animText.options.fastest },
+  ];
+  const handSortOptions: { key: HandSortMode; label: string }[] = [
+    { key: 'suit', label: sortText.options.suit },
+    { key: 'value', label: sortText.options.value },
+  ];
+  const valueSortTrumpOptions: {
+    key: ValueSortTrumpPlacement;
+    label: string;
+  }[] = [
+    { key: 'left', label: sortText.trumpPlacementOptions.left },
+    { key: 'mixed', label: sortText.trumpPlacementOptions.mixed },
   ];
   const clubsNamingOptions: { key: ClubsNaming; label: string }[] = [
     { key: 'trefy', label: CLUBS_NAMING_STRINGS.options.trefy },
@@ -121,8 +139,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     speeds.find((sp) => sp.key === settings.aiSpeed)?.label ?? t.speedNormal;
   const advancedSummary =
     settings.language === 'ru'
-      ? `${CLUBS_NAMING_STRINGS.options[clubsNaming]} · ${animText.options[animSpeed]} · ${aiSpeedSummary}`
-      : `${animText.options[animSpeed]} · ${aiSpeedSummary}`;
+      ? `${sortText.options[handSortMode]} · ${CLUBS_NAMING_STRINGS.options[clubsNaming]} · ${animText.options[animSpeed]} · ${aiSpeedSummary}`
+      : `${sortText.options[handSortMode]} · ${animText.options[animSpeed]} · ${aiSpeedSummary}`;
 
   return (
     <Modal
@@ -310,6 +328,71 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {subpage === 'advanced' && (
               <>
+                <Text style={styles.label}>{sortText.label}</Text>
+                <View style={styles.segmented}>
+                  {handSortOptions.map((item) => {
+                    const active = handSortMode === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ handSortMode: item.key })}
+                        style={[
+                          styles.segmentBtn,
+                          active && styles.segmentBtnActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {handSortMode === 'value' && (
+                  <View style={styles.subSettingBox}>
+                    <Text style={styles.subSettingLabel}>
+                      {sortText.trumpPlacementLabel}
+                    </Text>
+                    <View style={styles.segmented}>
+                      {valueSortTrumpOptions.map((item) => {
+                        const active = valueSortTrumps === item.key;
+                        return (
+                          <Pressable
+                            key={item.key}
+                            onPress={() =>
+                              onUpdate({ valueSortTrumps: item.key })
+                            }
+                            style={[
+                              styles.segmentBtn,
+                              active && styles.segmentBtnActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.segmentText,
+                                active && styles.segmentTextActive,
+                              ]}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                            >
+                              {item.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <Text style={styles.helperText}>
+                      {sortText.trumpPlacementHint[valueSortTrumps]}
+                    </Text>
+                  </View>
+                )}
+
                 {settings.language === 'ru' && (
                   <>
                     <Text style={styles.label}>{CLUBS_NAMING_STRINGS.label}</Text>
@@ -630,6 +713,23 @@ const styles = StyleSheet.create({
     color: PALETTE.textMuted,
     fontSize: 11,
     marginTop: 4,
+  },
+  subSettingBox: {
+    marginTop: 8,
+    marginLeft: 8,
+    paddingLeft: 12,
+    paddingVertical: 8,
+    paddingRight: 8,
+    borderLeftWidth: 2,
+    borderLeftColor: 'rgba(229, 185, 78, 0.45)',
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderRadius: 10,
+  },
+  subSettingLabel: {
+    color: PALETTE.goldSoft,
+    fontSize: 11.5,
+    fontWeight: '700',
+    marginBottom: 6,
   },
   segmented: {
     flexDirection: 'row',
