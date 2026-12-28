@@ -13,6 +13,15 @@ Shared React Native / Expo monorepo for classic card games, built with npm works
 
 ```bash
 npm install
-npm run typecheck   # Type-check all apps & packages
-npm test            # Run Vitest suites across all apps
+npm run typecheck        # Type-check all apps & packages
+npm test                 # Run Vitest suites across all apps
+npm run durak:build-apk  # Build ARM-only release APK into dist/ (~35 MB)
+npm run kozel:build-apk  # Build ARM-only release APK into dist/ (~35 MB)
+npm run build-apk:all    # Build ARM-only release APKs for all apps
+```
+
+Override ABIs if needed (e.g. 64-bit phones only, ~24 MB):
+
+```bash
+./scripts/build-apk.sh durak --abis arm64-v8a
 ```

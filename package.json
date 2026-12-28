@@ -10,8 +10,11 @@
     "test": "npm run test --workspaces --if-present",
     "kozel:start": "npm --workspace @card-games/kozel run start",
     "kozel:test": "npm --workspace @card-games/kozel run test",
+    "kozel:build-apk": "bash scripts/build-apk.sh kozel",
     "durak:start": "npm --workspace @card-games/durak run start",
-    "durak:test": "npm --workspace @card-games/durak run test"
+    "durak:test": "npm --workspace @card-games/durak run test",
+    "durak:build-apk": "bash scripts/build-apk.sh durak",
+    "build-apk:all": "bash scripts/build-apk.sh all"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
