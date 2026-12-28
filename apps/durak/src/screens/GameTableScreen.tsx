@@ -15,10 +15,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AiSpeed,
   Card,
+  formatPartnerName,
+  getSuitName,
   isRedSuit,
   RANK_SHORT,
   SUIT_GLYPH,
-  SUIT_NAMES,
 } from '@card-games/core';
 import {
   AnimatedTableCard,
@@ -133,8 +134,8 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   );
 
   const getDisplaySeatName = useCallback(
-    (seat: Seat) => (isTeams && seat === 2 ? t.partnerLabel : t.seatNames[seat]),
-    [isTeams, t]
+    (seat: Seat) => t.seatNames[seat],
+    [t]
   );
 
   const isHumanAttacking =
@@ -697,7 +698,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             />
           )}
           <Text style={styles.seatName} numberOfLines={1}>
-            {isPartner ? t.partnerLabel : t.seatNames[seat]}
+            {isPartner
+              ? formatPartnerName(t.seatNames[seat], lang)
+              : t.seatNames[seat]}
           </Text>
           {count > 0 && <Text style={styles.seatCount}>({count})</Text>}
         </View>
@@ -837,7 +840,11 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             {SUIT_GLYPH[state.trumpSuit]}
           </Text>
           <Text style={styles.emptyDeckSub}>
-            {SUIT_NAMES[lang][state.trumpSuit].split(' ')[0]}
+            {getSuitName(
+              state.trumpSuit,
+              lang,
+              state.settings.clubsNaming ?? 'trefy'
+            ).split(' ')[0]}
           </Text>
         </View>
       )}

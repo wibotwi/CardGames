@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -8,6 +8,11 @@ import {
   Text,
   View,
 } from 'react-native';
+import {
+  AnimationSpeed,
+  ClubsNaming,
+  formatPartnerName,
+} from '@card-games/core';
 import { createCard } from '../game/rules';
 import {
   AiDifficulty,
@@ -26,8 +31,10 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { PALETTE } from '../theme/layout';
 import {
   ANIMATION_SPEED_STRINGS,
+  CLUBS_NAMING_STRINGS,
   CardBackPickerModal,
   CardFacePickerModal,
+  SETTINGS_SUBMENU_STRINGS,
 } from '@card-games/ui';
 import { CardBack, PlayingCard } from './PlayingCard';
 
@@ -40,6 +47,8 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+type SettingsSubpage = 'main' | 'rules' | 'advanced';
+
 const PREVIEW_CARD = createCard('hearts', 'K');
 const AI_SEATS: AiSeat[] = [2, 1, 3];
 
@@ -51,20 +60,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   showNewMatchButton = true,
   onClose,
 }) => {
+  const [subpage, setSubpage] = useState<SettingsSubpage>('main');
   const [facePickerOpen, setFacePickerOpen] = useState(false);
   const [backPickerOpen, setBackPickerOpen] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    if (!visible) {
+      setSubpage('main');
+    }
+  }, [visible]);
+
+  const navigateTo = (next: SettingsSubpage) => {
+    setSubpage(next);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const handleClose = () => {
+    setSubpage('main');
+    onClose();
+  };
+
+  const handleRequestClose = () => {
+    if (subpage !== 'main') {
+      navigateTo('main');
+    } else {
+      handleClose();
+    }
+  };
 
   const t = TRANSLATIONS[settings.language];
   const animText = ANIMATION_SPEED_STRINGS[settings.language];
+  const subText = SETTINGS_SUBMENU_STRINGS[settings.language];
+  const clubsNaming: ClubsNaming = settings.clubsNaming ?? 'trefy';
+  const animSpeed: AnimationSpeed = settings.animationSpeed ?? 'normal';
 
-  const animationSpeeds: {
-    key: import('@card-games/core').AnimationSpeed;
-    label: string;
-  }[] = [
+  const animationSpeeds: { key: AnimationSpeed; label: string }[] = [
     { key: 'slow', label: animText.options.slow },
     { key: 'normal', label: animText.options.normal },
     { key: 'fast', label: animText.options.fast },
     { key: 'fastest', label: animText.options.fastest },
+  ];
+  const clubsNamingOptions: { key: ClubsNaming; label: string }[] = [
+    { key: 'trefy', label: CLUBS_NAMING_STRINGS.options.trefy },
+    { key: 'kresti', label: CLUBS_NAMING_STRINGS.options.kresti },
   ];
   const difficulties: AiDifficulty[] = ['easy', 'medium', 'hard'];
   const speeds: { key: AiSpeed; label: string }[] = [
@@ -103,450 +142,635 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { key: 'penalty2', label: t.settingEven30Penalty2 },
   ];
 
+  const headerTitle =
+    subpage === 'rules'
+      ? subText.gameRules
+      : subpage === 'advanced'
+        ? subText.advanced
+        : t.settingsTitle;
+
+  const scoringSummary =
+    settings.scoringMode === 'penalty'
+      ? t.settingScoringPenalty
+      : t.settingScoringWin;
+  const shutoutSummary =
+    shutoutRules.find((r) => r.key === settings.shutoutRule)?.label ??
+    t.settingShutoutSix;
+  const topTrumpSummary =
+    settings.topTrumpMode === 'six'
+      ? t.settingTopTrumpSix
+      : t.settingTopTrumpSeven;
+  const advancedSummary =
+    settings.language === 'ru'
+      ? `${topTrumpSummary} · ${CLUBS_NAMING_STRINGS.options[clubsNaming]} · ${animText.options[animSpeed]}`
+      : `${topTrumpSummary} · ${animText.options[animSpeed]}`;
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={handleRequestClose}
+    >
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <Text style={styles.title}>{t.settingsTitle}</Text>
-            <Pressable onPress={onClose} style={styles.closeBtn}>
+            <View style={styles.headerLeft}>
+              {subpage !== 'main' && (
+                <Pressable
+                  onPress={() => navigateTo('main')}
+                  style={styles.backBtn}
+                  accessibilityLabel={settings.language === 'ru' ? 'Назад' : 'Back'}
+                >
+                  <Text style={styles.backBtnText}>←</Text>
+                </Pressable>
+              )}
+              <Text style={styles.title} numberOfLines={1}>
+                {headerTitle}
+              </Text>
+            </View>
+            <Pressable onPress={handleClose} style={styles.closeBtn}>
               <Text style={styles.closeBtnText}>✕</Text>
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
-            {/* Section 1: Card Appearance (each opens its own dedicated full-page picker) */}
-            <Text style={styles.sectionHeader}>{t.settingsSectionAppearance}</Text>
+          <ScrollView
+            ref={scrollRef}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollBody}
+          >
+            {subpage === 'main' && (
+              <>
+                {/* Section 1: Card Appearance */}
+                <Text style={styles.sectionHeader}>{t.settingsSectionAppearance}</Text>
 
-            <Pressable
-              onPress={() => setFacePickerOpen(true)}
-              style={({ pressed }) => [
-                styles.pickerRow,
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              <PlayingCard
-                card={PREVIEW_CARD}
-                trumpSuit="clubs"
-                topTrumpMode={settings.topTrumpMode}
-                language={settings.language}
-                faceStyle={settings.cardFaceStyle}
-                width={42}
-                height={60}
-                hideTrumpBadges
-              />
-              <View style={styles.pickerCopy}>
-                <Text style={styles.pickerTitle}>{t.settingCardFace}</Text>
-                <Text style={styles.pickerValue}>
-                  {t.cardFaceLabels[settings.cardFaceStyle]}
-                </Text>
-                <Text style={styles.pickerSub} numberOfLines={1}>
-                  {t.cardFaceDescs[settings.cardFaceStyle]}
-                </Text>
-              </View>
-              <Text style={styles.chevron}>›</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setBackPickerOpen(true)}
-              style={({ pressed }) => [
-                styles.pickerRow,
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              <CardBack
-                width={42}
-                height={60}
-                backStyle={settings.cardBackStyle}
-              />
-              <View style={styles.pickerCopy}>
-                <Text style={styles.pickerTitle}>{t.settingCardBack}</Text>
-                <Text style={styles.pickerValue}>
-                  {t.cardBackLabels[settings.cardBackStyle]}
-                </Text>
-              </View>
-              <Text style={styles.chevron}>›</Text>
-            </Pressable>
-
-            {/* Section 2: Game Rules */}
-            <Text style={styles.sectionHeader}>{t.settingsSectionRules}</Text>
-
-            <Text style={styles.label}>{t.settingScoringMode}</Text>
-            <View style={styles.segmented}>
-              {scoringModes.map((item) => {
-                const active = settings.scoringMode === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ scoringMode: item.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {item.label}
+                <Pressable
+                  onPress={() => setFacePickerOpen(true)}
+                  style={({ pressed }) => [
+                    styles.pickerRow,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <PlayingCard
+                    card={PREVIEW_CARD}
+                    trumpSuit="clubs"
+                    topTrumpMode={settings.topTrumpMode}
+                    language={settings.language}
+                    faceStyle={settings.cardFaceStyle}
+                    width={42}
+                    height={60}
+                    hideTrumpBadges
+                  />
+                  <View style={styles.pickerCopy}>
+                    <Text style={styles.pickerTitle}>{t.settingCardFace}</Text>
+                    <Text style={styles.pickerValue}>
+                      {t.cardFaceLabels[settings.cardFaceStyle]}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.label}>{t.settingShutoutRule}</Text>
-            <View style={styles.segmented}>
-              {shutoutRules.map((item) => {
-                const active = settings.shutoutRule === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ shutoutRule: item.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        styles.segmentTextSmall,
-                        active && styles.segmentTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.label}
+                    <Text style={styles.pickerSub} numberOfLines={1}>
+                      {t.cardFaceDescs[settings.cardFaceStyle]}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={styles.helperText}>{t.settingShutoutDryKozelNote}</Text>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
 
-            <Text style={styles.label}>{t.settingEggsRule}</Text>
-            <View style={styles.segmented}>
-              {eggsRules.map((item) => {
-                const active = settings.eggsRule === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ eggsRule: item.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        styles.segmentTextSmall,
-                        active && styles.segmentTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.label}
+                <Pressable
+                  onPress={() => setBackPickerOpen(true)}
+                  style={({ pressed }) => [
+                    styles.pickerRow,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <CardBack
+                    width={42}
+                    height={60}
+                    backStyle={settings.cardBackStyle}
+                  />
+                  <View style={styles.pickerCopy}>
+                    <Text style={styles.pickerTitle}>{t.settingCardBack}</Text>
+                    <Text style={styles.pickerValue}>
+                      {t.cardBackLabels[settings.cardBackStyle]}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
 
-            <Text style={styles.label}>{t.settingFourQueens}</Text>
-            <View style={styles.segmented}>
-              {fourQueensOptions.map((item) => {
-                const active = settings.fourQueensRule === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ fourQueensRule: item.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        styles.segmentTextSmall,
-                        active && styles.segmentTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.label}
+                {/* Submenus: Game Rules & Advanced */}
+                <Text style={styles.sectionHeader}>{t.settingsSectionRules}</Text>
+
+                <Pressable
+                  onPress={() => navigateTo('rules')}
+                  style={({ pressed }) => [
+                    styles.submenuRow,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <View style={styles.submenuIconBadge}>
+                    <Text style={styles.submenuIconText}>📜</Text>
+                  </View>
+                  <View style={styles.pickerCopy}>
+                    <Text style={styles.pickerValue}>{subText.gameRules}</Text>
+                    <Text style={styles.pickerSub} numberOfLines={1}>
+                      {scoringSummary} · {shutoutSummary}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={styles.helperText}>{t.settingFourQueensNote}</Text>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
 
-            <Text style={styles.label}>{t.settingTopTrump}</Text>
-            <View style={styles.segmented}>
-              {topTrumps.map((item) => {
-                const active = settings.topTrumpMode === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ topTrumpMode: item.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {item.label}
+                <Pressable
+                  onPress={() => navigateTo('advanced')}
+                  style={({ pressed }) => [
+                    styles.submenuRow,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <View style={styles.submenuIconBadge}>
+                    <Text style={styles.submenuIconText}>⚙️</Text>
+                  </View>
+                  <View style={styles.pickerCopy}>
+                    <Text style={styles.pickerValue}>{subText.advanced}</Text>
+                    <Text style={styles.pickerSub} numberOfLines={1}>
+                      {advancedSummary}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={styles.helperText}>{t.settingTopTrumpNote}</Text>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
 
-            <Text style={styles.label}>{t.settingEven30}</Text>
-            <View style={styles.segmented}>
-              {even30Options.map((item) => {
-                const active = settings.even30Rule === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ even30Rule: item.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        styles.segmentTextSmall,
-                        active && styles.segmentTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                {/* Section 3: AI & Language */}
+                <Text style={styles.sectionHeader}>{t.settingsSectionGameplay}</Text>
 
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleCopy}>
-                <Text style={styles.toggleTitle}>{t.settingRedealUnder13}</Text>
-                <Text style={styles.toggleDesc}>{t.settingRedealUnder13Desc}</Text>
-              </View>
-              <Switch
-                value={settings.redealUnder13Points}
-                onValueChange={(value) => onUpdate({ redealUnder13Points: value })}
-                trackColor={{ false: '#234237', true: PALETTE.gold }}
-                thumbColor={PALETTE.cardPaper}
-              />
-            </View>
-
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleCopy}>
-                <Text style={styles.toggleTitle}>{t.settingAllowBlindThree}</Text>
-                <Text style={styles.toggleDesc}>{t.settingAllowBlindThreeDesc}</Text>
-              </View>
-              <Switch
-                value={settings.allowBlindThree}
-                onValueChange={(value) => onUpdate({ allowBlindThree: value })}
-                trackColor={{ false: '#234237', true: PALETTE.gold }}
-                thumbColor={PALETTE.cardPaper}
-              />
-            </View>
-
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleCopy}>
-                <Text style={styles.toggleTitle}>{t.settingAllowFourTableCards}</Text>
-                <Text style={styles.toggleDesc}>{t.settingAllowFourTableCardsDesc}</Text>
-              </View>
-              <Switch
-                value={settings.allowFourTableCards}
-                onValueChange={(value) => onUpdate({ allowFourTableCards: value })}
-                trackColor={{ false: '#234237', true: PALETTE.gold }}
-                thumbColor={PALETTE.cardPaper}
-              />
-            </View>
-
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleCopy}>
-                <Text style={styles.toggleTitle}>{t.settingSingleTrumpSwap}</Text>
-                <Text style={styles.toggleDesc}>{t.settingSingleTrumpSwapDesc}</Text>
-              </View>
-              <Switch
-                value={settings.allowSingleTrumpSwap}
-                onValueChange={(value) => onUpdate({ allowSingleTrumpSwap: value })}
-                trackColor={{ false: '#234237', true: PALETTE.gold }}
-                thumbColor={PALETTE.cardPaper}
-              />
-            </View>
-
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleCopy}>
-                <Text style={styles.toggleTitle}>{t.settingShowPreliminaryScore}</Text>
-                <Text style={styles.toggleDesc}>
-                  {t.settingShowPreliminaryScoreDesc}
-                </Text>
-              </View>
-              <Switch
-                value={settings.showPreliminaryRoundPoints}
-                onValueChange={(value) =>
-                  onUpdate({ showPreliminaryRoundPoints: value })
-                }
-                trackColor={{ false: '#234237', true: PALETTE.gold }}
-                thumbColor={PALETTE.cardPaper}
-              />
-            </View>
-
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleCopy}>
-                <Text style={styles.toggleTitle}>{t.settingQueenCatch}</Text>
-                <Text style={styles.toggleDesc}>
-                  {t.settingQueenCatchDesc(settings.topTrumpMode)}
-                </Text>
-              </View>
-              <Switch
-                value={settings.catchQueenOfClubsRule}
-                onValueChange={(value) => onUpdate({ catchQueenOfClubsRule: value })}
-                trackColor={{ false: '#234237', true: PALETTE.gold }}
-                thumbColor={PALETTE.cardPaper}
-              />
-            </View>
-
-            {/* Section 3: AI & Language */}
-            <Text style={styles.sectionHeader}>{t.settingsSectionGameplay}</Text>
-
-            <Text style={styles.label}>{t.settingAiDifficulty}</Text>
-            <View style={styles.segmented}>
-              {difficulties.map((diff) => {
-                const active =
-                  settings.aiSeatDifficulties[1] === diff &&
-                  settings.aiSeatDifficulties[2] === diff &&
-                  settings.aiSeatDifficulties[3] === diff;
-                return (
-                  <Pressable
-                    key={diff}
-                    onPress={() =>
-                      onUpdate({
-                        aiDifficulty: diff,
-                        aiSeatDifficulties: { 1: diff, 2: diff, 3: diff },
-                      })
-                    }
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {t.aiDifficultyLabels[diff]}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={styles.perBotCard}>
-              {AI_SEATS.map((seat) => (
-                <View key={seat} style={styles.perBotRow}>
-                  <Text style={styles.perBotName} numberOfLines={1}>
-                    {t.seatNames[seat]}
-                  </Text>
-                  <View style={styles.perBotSeg}>
-                    {difficulties.map((diff) => {
-                      const active = settings.aiSeatDifficulties[seat] === diff;
-                      return (
-                        <Pressable
-                          key={diff}
-                          onPress={() =>
-                            onUpdate({
-                              aiSeatDifficulties: {
-                                ...settings.aiSeatDifficulties,
-                                [seat]: diff,
-                              },
-                            })
-                          }
+                <Text style={styles.label}>{t.settingAiDifficulty}</Text>
+                <View style={styles.segmented}>
+                  {difficulties.map((diff) => {
+                    const active =
+                      settings.aiSeatDifficulties[1] === diff &&
+                      settings.aiSeatDifficulties[2] === diff &&
+                      settings.aiSeatDifficulties[3] === diff;
+                    return (
+                      <Pressable
+                        key={diff}
+                        onPress={() =>
+                          onUpdate({
+                            aiDifficulty: diff,
+                            aiSeatDifficulties: { 1: diff, 2: diff, 3: diff },
+                          })
+                        }
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
                           style={[
-                            styles.perBotBtn,
-                            active && styles.perBotBtnActive,
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
                           ]}
                         >
-                          <Text
+                          {t.aiDifficultyLabels[diff]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.perBotCard}>
+                  {AI_SEATS.map((seat) => (
+                    <View key={seat} style={styles.perBotRow}>
+                      <Text style={styles.perBotName} numberOfLines={1}>
+                        {seat === 2
+                          ? formatPartnerName(t.seatNames[seat], settings.language)
+                          : t.seatNames[seat]}
+                      </Text>
+                      <View style={styles.perBotSeg}>
+                        {difficulties.map((diff) => {
+                          const active = settings.aiSeatDifficulties[seat] === diff;
+                          return (
+                            <Pressable
+                              key={diff}
+                              onPress={() =>
+                                onUpdate({
+                                  aiSeatDifficulties: {
+                                    ...settings.aiSeatDifficulties,
+                                    [seat]: diff,
+                                  },
+                                })
+                              }
+                              style={[
+                                styles.perBotBtn,
+                                active && styles.perBotBtnActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.perBotBtnText,
+                                  active && styles.perBotBtnTextActive,
+                                ]}
+                              >
+                                {t.aiDifficultyLabels[diff]}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+
+                <Text style={styles.label}>{t.settingAiSpeed}</Text>
+                <View style={styles.segmented}>
+                  {speeds.map((item) => {
+                    const active = settings.aiSpeed === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ aiSpeed: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.label}>{t.settingLanguage}</Text>
+                <View style={styles.segmented}>
+                  {languages.map((item) => {
+                    const active = settings.language === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ language: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
+            {subpage === 'rules' && (
+              <>
+                <Text style={styles.label}>{t.settingScoringMode}</Text>
+                <View style={styles.segmented}>
+                  {scoringModes.map((item) => {
+                    const active = settings.scoringMode === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ scoringMode: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.label}>{t.settingShutoutRule}</Text>
+                <View style={styles.segmented}>
+                  {shutoutRules.map((item) => {
+                    const active = settings.shutoutRule === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ shutoutRule: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            styles.segmentTextSmall,
+                            active && styles.segmentTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.helperText}>{t.settingShutoutDryKozelNote}</Text>
+
+                <Text style={styles.label}>{t.settingEggsRule}</Text>
+                <View style={styles.segmented}>
+                  {eggsRules.map((item) => {
+                    const active = settings.eggsRule === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ eggsRule: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            styles.segmentTextSmall,
+                            active && styles.segmentTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.label}>{t.settingFourQueens}</Text>
+                <View style={styles.segmented}>
+                  {fourQueensOptions.map((item) => {
+                    const active = settings.fourQueensRule === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ fourQueensRule: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            styles.segmentTextSmall,
+                            active && styles.segmentTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.helperText}>{t.settingFourQueensNote}</Text>
+
+                <Text style={styles.label}>{t.settingEven30}</Text>
+                <View style={styles.segmented}>
+                  {even30Options.map((item) => {
+                    const active = settings.even30Rule === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ even30Rule: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            styles.segmentTextSmall,
+                            active && styles.segmentTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleCopy}>
+                    <Text style={styles.toggleTitle}>{t.settingRedealUnder13}</Text>
+                    <Text style={styles.toggleDesc}>
+                      {t.settingRedealUnder13Desc}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.redealUnder13Points}
+                    onValueChange={(value) =>
+                      onUpdate({ redealUnder13Points: value })
+                    }
+                    trackColor={{ false: '#234237', true: PALETTE.gold }}
+                    thumbColor={PALETTE.cardPaper}
+                  />
+                </View>
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleCopy}>
+                    <Text style={styles.toggleTitle}>{t.settingAllowBlindThree}</Text>
+                    <Text style={styles.toggleDesc}>
+                      {t.settingAllowBlindThreeDesc}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.allowBlindThree}
+                    onValueChange={(value) => onUpdate({ allowBlindThree: value })}
+                    trackColor={{ false: '#234237', true: PALETTE.gold }}
+                    thumbColor={PALETTE.cardPaper}
+                  />
+                </View>
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleCopy}>
+                    <Text style={styles.toggleTitle}>
+                      {t.settingAllowFourTableCards}
+                    </Text>
+                    <Text style={styles.toggleDesc}>
+                      {t.settingAllowFourTableCardsDesc}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.allowFourTableCards}
+                    onValueChange={(value) =>
+                      onUpdate({ allowFourTableCards: value })
+                    }
+                    trackColor={{ false: '#234237', true: PALETTE.gold }}
+                    thumbColor={PALETTE.cardPaper}
+                  />
+                </View>
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleCopy}>
+                    <Text style={styles.toggleTitle}>{t.settingSingleTrumpSwap}</Text>
+                    <Text style={styles.toggleDesc}>
+                      {t.settingSingleTrumpSwapDesc}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.allowSingleTrumpSwap}
+                    onValueChange={(value) =>
+                      onUpdate({ allowSingleTrumpSwap: value })
+                    }
+                    trackColor={{ false: '#234237', true: PALETTE.gold }}
+                    thumbColor={PALETTE.cardPaper}
+                  />
+                </View>
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleCopy}>
+                    <Text style={styles.toggleTitle}>{t.settingQueenCatch}</Text>
+                    <Text style={styles.toggleDesc}>
+                      {t.settingQueenCatchDesc(settings.topTrumpMode)}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.catchQueenOfClubsRule}
+                    onValueChange={(value) =>
+                      onUpdate({ catchQueenOfClubsRule: value })
+                    }
+                    trackColor={{ false: '#234237', true: PALETTE.gold }}
+                    thumbColor={PALETTE.cardPaper}
+                  />
+                </View>
+              </>
+            )}
+
+            {subpage === 'advanced' && (
+              <>
+                <Text style={styles.label}>{t.settingTopTrump}</Text>
+                <View style={styles.segmented}>
+                  {topTrumps.map((item) => {
+                    const active = settings.topTrumpMode === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ topTrumpMode: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.helperText}>{t.settingTopTrumpNote}</Text>
+
+                {settings.language === 'ru' && (
+                  <>
+                    <Text style={styles.label}>{CLUBS_NAMING_STRINGS.label}</Text>
+                    <View style={styles.segmented}>
+                      {clubsNamingOptions.map((item) => {
+                        const active = clubsNaming === item.key;
+                        return (
+                          <Pressable
+                            key={item.key}
+                            onPress={() => onUpdate({ clubsNaming: item.key })}
                             style={[
-                              styles.perBotBtnText,
-                              active && styles.perBotBtnTextActive,
+                              styles.segmentBtn,
+                              active && styles.segmentBtnActive,
                             ]}
                           >
-                            {t.aiDifficultyLabels[diff]}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                            <Text
+                              style={[
+                                styles.segmentText,
+                                active && styles.segmentTextActive,
+                              ]}
+                            >
+                              {item.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </>
+                )}
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleCopy}>
+                    <Text style={styles.toggleTitle}>
+                      {t.settingShowPreliminaryScore}
+                    </Text>
+                    <Text style={styles.toggleDesc}>
+                      {t.settingShowPreliminaryScoreDesc}
+                    </Text>
                   </View>
+                  <Switch
+                    value={settings.showPreliminaryRoundPoints}
+                    onValueChange={(value) =>
+                      onUpdate({ showPreliminaryRoundPoints: value })
+                    }
+                    trackColor={{ false: '#234237', true: PALETTE.gold }}
+                    thumbColor={PALETTE.cardPaper}
+                  />
                 </View>
-              ))}
-            </View>
 
-            <Text style={styles.label}>{animText.label}</Text>
-            <View style={styles.segmented}>
-              {animationSpeeds.map((item) => {
-                const active = (settings.animationSpeed ?? 'normal') === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ animationSpeed: item.key })}
-                    style={[
-                      styles.segmentBtn,
-                      { paddingHorizontal: 3 },
-                      active && styles.segmentBtnActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        styles.segmentTextSmall,
-                        active && styles.segmentTextActive,
-                      ]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={styles.helperText}>{animText.hint}</Text>
-
-            <Text style={styles.label}>{t.settingAiSpeed}</Text>
-            <View style={styles.segmented}>
-              {speeds.map((item) => {
-                const active = settings.aiSpeed === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ aiSpeed: item.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.label}>{t.settingLanguage}</Text>
-            <View style={styles.segmented}>
-              {languages.map((item) => {
-                const active = settings.language === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onUpdate({ language: item.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                <Text style={styles.label}>{animText.label}</Text>
+                <View style={styles.segmented}>
+                  {animationSpeeds.map((item) => {
+                    const active = animSpeed === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ animationSpeed: item.key })}
+                        style={[
+                          styles.segmentBtn,
+                          { paddingHorizontal: 3 },
+                          active && styles.segmentBtnActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            styles.segmentTextSmall,
+                            active && styles.segmentTextActive,
+                          ]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.helperText}>{animText.hint}</Text>
+              </>
+            )}
           </ScrollView>
 
           <View style={styles.footer}>
-            {showNewMatchButton && onNewMatch && (
+            {subpage === 'main' ? (
+              <>
+                {showNewMatchButton && onNewMatch && (
+                  <Pressable
+                    onPress={() => {
+                      onNewMatch();
+                      handleClose();
+                    }}
+                    style={styles.dangerBtn}
+                  >
+                    <Text style={styles.dangerBtnText}>{t.newMatch}</Text>
+                  </Pressable>
+                )}
+                <Pressable onPress={handleClose} style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>{t.close}</Text>
+                </Pressable>
+              </>
+            ) : (
               <Pressable
-                onPress={() => {
-                  onNewMatch();
-                  onClose();
-                }}
-                style={styles.dangerBtn}
+                onPress={() => navigateTo('main')}
+                style={styles.primaryBtn}
               >
-                <Text style={styles.dangerBtnText}>{t.newMatch}</Text>
+                <Text style={styles.primaryBtnText}>
+                  {settings.language === 'ru' ? '← Назад' : '← Back'}
+                </Text>
               </Pressable>
             )}
-            <Pressable onPress={onClose} style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>{t.close}</Text>
-            </Pressable>
           </View>
         </View>
       </View>
@@ -592,9 +816,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginBottom: 10,
   },
+  headerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(229, 185, 78, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 78, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backBtnText: {
+    color: PALETTE.goldSoft,
+    fontSize: 16,
+    fontWeight: '800',
+  },
   title: {
+    flex: 1,
     color: PALETTE.goldSoft,
     fontSize: 20,
     fontWeight: '800',
@@ -614,6 +861,31 @@ const styles = StyleSheet.create({
   },
   scrollBody: {
     paddingBottom: 6,
+  },
+  submenuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderWidth: 1,
+    borderColor: PALETTE.surfaceBorder,
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    marginBottom: 8,
+  },
+  submenuIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: 'rgba(229, 185, 78, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 78, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submenuIconText: {
+    fontSize: 18,
   },
   sectionHeader: {
     color: PALETTE.gold,
@@ -766,9 +1038,9 @@ const styles = StyleSheet.create({
   },
   perBotName: {
     color: PALETTE.textSecondary,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
-    width: 74,
+    width: 112,
   },
   perBotSeg: {
     flex: 1,

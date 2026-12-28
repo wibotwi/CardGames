@@ -1,4 +1,4 @@
-import { Card, DeckSize, Language, Rank, Suit } from './types';
+import { Card, ClubsNaming, DeckSize, Language, Rank, Suit } from './types';
 
 export const SUITS: Suit[] = ['clubs', 'spades', 'hearts', 'diamonds'];
 
@@ -94,6 +94,29 @@ export const SUIT_NAMES: Record<Language, Record<Suit, string>> = {
   },
 };
 
+export function getSuitName(
+  suit: Suit,
+  lang: Language,
+  clubsNaming: ClubsNaming = 'trefy'
+): string {
+  if (lang === 'ru' && suit === 'clubs' && clubsNaming === 'kresti') {
+    return 'Крести ♣\uFE0E';
+  }
+  return SUIT_NAMES[lang][suit];
+}
+
+export function getSuitNames(
+  lang: Language,
+  clubsNaming: ClubsNaming = 'trefy'
+): Record<Suit, string> {
+  return {
+    clubs: getSuitName('clubs', lang, clubsNaming),
+    spades: getSuitName('spades', lang, clubsNaming),
+    hearts: getSuitName('hearts', lang, clubsNaming),
+    diamonds: getSuitName('diamonds', lang, clubsNaming),
+  };
+}
+
 export function isRedSuit(suit: Suit): boolean {
   return suit === 'hearts' || suit === 'diamonds';
 }
@@ -136,4 +159,8 @@ export function shuffleDeck<T>(
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+export function formatPartnerName(name: string, lang: Language): string {
+  return lang === 'ru' ? `${name} (напарник)` : `${name} (partner)`;
 }

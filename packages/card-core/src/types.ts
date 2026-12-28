@@ -36,6 +36,7 @@ export type CardBackStyle =
   | 'gzhel';
 
 export type Language = 'ru' | 'en';
+export type ClubsNaming = 'trefy' | 'kresti';
 export type AiDifficulty = 'easy' | 'medium' | 'hard';
 export type AiSpeed = 'fast' | 'normal' | 'relaxed';
 export type AnimationSpeed = 'slow' | 'normal' | 'fast' | 'fastest';

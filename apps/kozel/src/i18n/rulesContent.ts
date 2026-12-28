@@ -252,7 +252,7 @@ export function getLocalizedRulesContent(
             title: 'Отдача последнего козыря',
             currentValue: settings.allowSingleTrumpSwap ? 'Вкл' : 'Выкл',
             isEnabled: settings.allowSingleTrumpSwap,
-            desc: 'Если перед началом раздачи у игрока ровно 1 козырь, он может отдать его напарнику, получив взамен 1 некозырную карту.',
+            desc: 'Если перед началом раздачи (до 1-й взятки) у игрока ровно 1 козырь, он может отдать его напарнику, получив взамен 1 некозырную карту (пропускается при «4 картах на стол»).',
           },
           {
             title: 'Поимка ♣︎Дамы старшим козырем',
@@ -456,7 +456,7 @@ export function getLocalizedRulesContent(
           title: 'Single-Trump Partner Swap',
           currentValue: settings.allowSingleTrumpSwap ? 'On' : 'Off',
           isEnabled: settings.allowSingleTrumpSwap,
-          desc: 'A player dealt exactly 1 trump may pass it to their partner before play begins in exchange for 1 non-trump card.',
+          desc: 'A player dealt exactly 1 trump before Trick 1 may pass it to their partner in exchange for 1 non-trump card (skipped in 4 Table Cards since Trick 1 is already played).',
         },
         {
           title: 'Catching ♣︎Queen with Top Trump',

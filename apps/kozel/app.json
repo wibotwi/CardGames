@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kozel",
     "slug": "kozel",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.wibotwi.kozel",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "backgroundColor": "#0B3B2B",
         "foregroundImage": "./assets/android-icon-foreground.png",

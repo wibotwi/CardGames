@@ -257,7 +257,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     seatNames: {
       0: 'Вы',
       1: 'Иван',
-      2: 'Напарник',
+      2: 'Борис',
       3: 'Ольга',
     },
     round: 'Кон',
@@ -363,7 +363,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
     firstTrumpYourTitle: 'У вас ♣Валет — выберите козырь!',
     firstTrumpYourDesc:
-      'В первом кону игрок с трефовым валетом всегда назначает козырную масть и ходит первым.',
+      'В первом кону игрок с ♣\uFE0EВалетом всегда назначает козырную масть и ходит первым.',
     firstTrumpAiBanner: (name) => `${name} держит ♣Валет и выбирает козырь…`,
     chooseStyleYourTitle: 'Ваш черёд выбирать козырь',
     chooseStyleYourDesc: 'Выберите способ определения козырной масти для этого кона:',
@@ -611,7 +611,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     seatNames: {
       0: 'You',
       1: 'Ivan',
-      2: 'Partner',
+      2: 'Boris',
       3: 'Olga',
     },
     round: 'Round',

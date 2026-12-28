@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { AiDifficulty } from '@card-games/core';
+import { AiDifficulty, formatPartnerName } from '@card-games/core';
 import { PALETTE } from '@card-games/ui';
 import { getEffectiveDeckSize, getSeatsForConfig } from '../game/rules';
 import {
@@ -282,17 +282,20 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                 return (
                   <View key={seat} style={styles.botRow}>
                     <View style={styles.botNameCol}>
-                      <Text style={styles.botName}>
-                        {isPartner ? t.partnerLabel : t.seatNames[seat]}
+                      <Text
+                        style={[
+                          styles.botName,
+                          isPartner && styles.botPartnerHint,
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {isPartner
+                          ? formatPartnerName(t.seatNames[seat], defaultSettings.language)
+                          : t.seatNames[seat]}
                       </Text>
-                      {gameFormat === 'teams2v2' && (
-                        <Text
-                          style={[
-                            styles.botRoleHint,
-                            isPartner && styles.botPartnerHint,
-                          ]}
-                        >
-                          {isPartner ? t.seatNames[seat] : t.opponentLabel}
+                      {gameFormat === 'teams2v2' && !isPartner && (
+                        <Text style={styles.botRoleHint}>
+                          {t.opponentLabel}
                         </Text>
                       )}
                     </View>
@@ -453,7 +456,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   botNameCol: {
-    width: 78,
+    width: 112,
   },
   botName: {
     color: PALETTE.textPrimary,

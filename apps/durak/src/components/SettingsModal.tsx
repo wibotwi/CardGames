@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -9,17 +9,20 @@ import {
 } from 'react-native';
 import {
   AiSpeed,
+  ClubsNaming,
   createCard,
   Language,
 } from '@card-games/core';
 import {
   ANIMATION_SPEED_STRINGS,
   CARD_STYLE_STRINGS,
+  CLUBS_NAMING_STRINGS,
   CardBack,
   CardBackPickerModal,
   CardFacePickerModal,
   PALETTE,
   PlayingCard,
+  SETTINGS_SUBMENU_STRINGS,
 } from '@card-games/ui';
 import { DurakAnimationSpeed, DurakSettings } from '../game/types';
 import { DURAK_TRANSLATIONS } from '../i18n/translations';
@@ -31,6 +34,8 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+type SettingsSubpage = 'main' | 'advanced';
+
 const PREVIEW_CARD = createCard('hearts', 'K');
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -39,18 +44,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdate,
   onClose,
 }) => {
+  const [subpage, setSubpage] = useState<SettingsSubpage>('main');
   const [facePickerOpen, setFacePickerOpen] = useState(false);
   const [backPickerOpen, setBackPickerOpen] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    if (!visible) {
+      setSubpage('main');
+    }
+  }, [visible]);
+
+  const navigateTo = (next: SettingsSubpage) => {
+    setSubpage(next);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const handleClose = () => {
+    setSubpage('main');
+    onClose();
+  };
+
+  const handleRequestClose = () => {
+    if (subpage !== 'main') {
+      navigateTo('main');
+    } else {
+      handleClose();
+    }
+  };
 
   const t = DURAK_TRANSLATIONS[settings.language];
   const cardText = CARD_STYLE_STRINGS[settings.language];
   const animText = ANIMATION_SPEED_STRINGS[settings.language];
+  const subText = SETTINGS_SUBMENU_STRINGS[settings.language];
+  const clubsNaming: ClubsNaming = settings.clubsNaming ?? 'trefy';
+  const animSpeed: DurakAnimationSpeed = settings.animationSpeed ?? 'normal';
 
   const animationSpeeds: { key: DurakAnimationSpeed; label: string }[] = [
     { key: 'slow', label: animText.options.slow },
     { key: 'normal', label: animText.options.normal },
     { key: 'fast', label: animText.options.fast },
     { key: 'fastest', label: animText.options.fastest },
+  ];
+  const clubsNamingOptions: { key: ClubsNaming; label: string }[] = [
+    { key: 'trefy', label: CLUBS_NAMING_STRINGS.options.trefy },
+    { key: 'kresti', label: CLUBS_NAMING_STRINGS.options.kresti },
   ];
   const speeds: { key: AiSpeed; label: string }[] = [
     { key: 'relaxed', label: t.speedRelaxed },
@@ -62,129 +100,222 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { key: 'en', label: 'English' },
   ];
 
+  const advancedSummary =
+    settings.language === 'ru'
+      ? `${CLUBS_NAMING_STRINGS.options[clubsNaming]} · ${animText.options[animSpeed]}`
+      : animText.options[animSpeed];
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={handleRequestClose}
+    >
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <Text style={styles.title}>{t.settingsTitle}</Text>
-            <Pressable onPress={onClose} style={styles.closeBtn}>
+            <View style={styles.headerLeft}>
+              {subpage !== 'main' && (
+                <Pressable
+                  onPress={() => navigateTo('main')}
+                  style={styles.backBtn}
+                  accessibilityLabel={settings.language === 'ru' ? 'Назад' : 'Back'}
+                >
+                  <Text style={styles.backBtnText}>←</Text>
+                </Pressable>
+              )}
+              <Text style={styles.title} numberOfLines={1}>
+                {subpage === 'advanced' ? subText.advanced : t.settingsTitle}
+              </Text>
+            </View>
+            <Pressable onPress={handleClose} style={styles.closeBtn}>
               <Text style={styles.closeBtnText}>✕</Text>
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
-            {/* Appearance */}
-            <Text style={styles.sectionHeader}>{t.settingsSectionAppearance}</Text>
+          <ScrollView
+            ref={scrollRef}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollBody}
+          >
+            {subpage === 'main' && (
+              <>
+                {/* Appearance */}
+                <Text style={styles.sectionHeader}>{t.settingsSectionAppearance}</Text>
 
-            <Pressable
-              onPress={() => setFacePickerOpen(true)}
-              style={({ pressed }) => [styles.pickerRow, pressed && { opacity: 0.85 }]}
-            >
-              <PlayingCard
-                card={PREVIEW_CARD}
-                language={settings.language}
-                faceStyle={settings.cardFaceStyle}
-                width={42}
-                height={60}
-                hideTrumpBadges
-              />
-              <View style={styles.pickerCopy}>
-                <Text style={styles.pickerTitle}>{cardText.settingCardFace}</Text>
-                <Text style={styles.pickerValue}>
-                  {cardText.cardFaceLabels[settings.cardFaceStyle]}
-                </Text>
-                <Text style={styles.pickerSub} numberOfLines={1}>
-                  {cardText.cardFaceDescs[settings.cardFaceStyle]}
-                </Text>
-              </View>
-              <Text style={styles.chevron}>›</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setBackPickerOpen(true)}
-              style={({ pressed }) => [styles.pickerRow, pressed && { opacity: 0.85 }]}
-            >
-              <CardBack width={42} height={60} backStyle={settings.cardBackStyle} />
-              <View style={styles.pickerCopy}>
-                <Text style={styles.pickerTitle}>{cardText.settingCardBack}</Text>
-                <Text style={styles.pickerValue}>
-                  {cardText.cardBackLabels[settings.cardBackStyle]}
-                </Text>
-              </View>
-              <Text style={styles.chevron}>›</Text>
-            </Pressable>
-
-            {/* Speed & Language */}
-            <Text style={styles.sectionHeader}>{t.settingsSectionGameplay}</Text>
-
-            <Text style={styles.label}>{animText.label}</Text>
-            <View style={styles.segmented}>
-              {animationSpeeds.map((sp) => {
-                const active = settings.animationSpeed === sp.key;
-                return (
-                  <Pressable
-                    key={sp.key}
-                    onPress={() => onUpdate({ animationSpeed: sp.key })}
-                    style={[styles.segmentBtn, styles.segmentBtnCompact, active && styles.segmentBtnActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        styles.segmentTextCompact,
-                        active && styles.segmentTextActive,
-                      ]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      {sp.label}
+                <Pressable
+                  onPress={() => setFacePickerOpen(true)}
+                  style={({ pressed }) => [styles.pickerRow, pressed && { opacity: 0.85 }]}
+                >
+                  <PlayingCard
+                    card={PREVIEW_CARD}
+                    language={settings.language}
+                    faceStyle={settings.cardFaceStyle}
+                    width={42}
+                    height={60}
+                    hideTrumpBadges
+                  />
+                  <View style={styles.pickerCopy}>
+                    <Text style={styles.pickerTitle}>{cardText.settingCardFace}</Text>
+                    <Text style={styles.pickerValue}>
+                      {cardText.cardFaceLabels[settings.cardFaceStyle]}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={styles.helperText}>{animText.hint}</Text>
-
-            <Text style={styles.label}>{t.settingAiSpeed}</Text>
-            <View style={styles.segmented}>
-              {speeds.map((sp) => {
-                const active = settings.aiSpeed === sp.key;
-                return (
-                  <Pressable
-                    key={sp.key}
-                    onPress={() => onUpdate({ aiSpeed: sp.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {sp.label}
+                    <Text style={styles.pickerSub} numberOfLines={1}>
+                      {cardText.cardFaceDescs[settings.cardFaceStyle]}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
 
-            <Text style={styles.label}>{t.settingLanguage}</Text>
-            <View style={styles.segmented}>
-              {languages.map((lang) => {
-                const active = settings.language === lang.key;
-                return (
-                  <Pressable
-                    key={lang.key}
-                    onPress={() => onUpdate({ language: lang.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {lang.label}
+                <Pressable
+                  onPress={() => setBackPickerOpen(true)}
+                  style={({ pressed }) => [styles.pickerRow, pressed && { opacity: 0.85 }]}
+                >
+                  <CardBack width={42} height={60} backStyle={settings.cardBackStyle} />
+                  <View style={styles.pickerCopy}>
+                    <Text style={styles.pickerTitle}>{cardText.settingCardBack}</Text>
+                    <Text style={styles.pickerValue}>
+                      {cardText.cardBackLabels[settings.cardBackStyle]}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+
+                {/* Speed, Language & Advanced */}
+                <Text style={styles.sectionHeader}>{t.settingsSectionGameplay}</Text>
+
+                <Pressable
+                  onPress={() => navigateTo('advanced')}
+                  style={({ pressed }) => [styles.submenuRow, pressed && { opacity: 0.85 }]}
+                >
+                  <View style={styles.submenuIconBadge}>
+                    <Text style={styles.submenuIconText}>⚙️</Text>
+                  </View>
+                  <View style={styles.pickerCopy}>
+                    <Text style={styles.pickerValue}>{subText.advanced}</Text>
+                    <Text style={styles.pickerSub} numberOfLines={1}>
+                      {advancedSummary}
+                    </Text>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+
+                <Text style={styles.label}>{t.settingAiSpeed}</Text>
+                <View style={styles.segmented}>
+                  {speeds.map((sp) => {
+                    const active = settings.aiSpeed === sp.key;
+                    return (
+                      <Pressable
+                        key={sp.key}
+                        onPress={() => onUpdate({ aiSpeed: sp.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                          {sp.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.label}>{t.settingLanguage}</Text>
+                <View style={styles.segmented}>
+                  {languages.map((lang) => {
+                    const active = settings.language === lang.key;
+                    return (
+                      <Pressable
+                        key={lang.key}
+                        onPress={() => onUpdate({ language: lang.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                          {lang.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
+            {subpage === 'advanced' && (
+              <>
+                {settings.language === 'ru' && (
+                  <>
+                    <Text style={styles.label}>{CLUBS_NAMING_STRINGS.label}</Text>
+                    <View style={styles.segmented}>
+                      {clubsNamingOptions.map((item) => {
+                        const active = clubsNaming === item.key;
+                        return (
+                          <Pressable
+                            key={item.key}
+                            onPress={() => onUpdate({ clubsNaming: item.key })}
+                            style={[
+                              styles.segmentBtn,
+                              active && styles.segmentBtnActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.segmentText,
+                                active && styles.segmentTextActive,
+                              ]}
+                            >
+                              {item.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </>
+                )}
+
+                <Text style={styles.label}>{animText.label}</Text>
+                <View style={styles.segmented}>
+                  {animationSpeeds.map((sp) => {
+                    const active = animSpeed === sp.key;
+                    return (
+                      <Pressable
+                        key={sp.key}
+                        onPress={() => onUpdate({ animationSpeed: sp.key })}
+                        style={[
+                          styles.segmentBtn,
+                          styles.segmentBtnCompact,
+                          active && styles.segmentBtnActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            styles.segmentTextCompact,
+                            active && styles.segmentTextActive,
+                          ]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {sp.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.helperText}>{animText.hint}</Text>
+              </>
+            )}
           </ScrollView>
 
-          <Pressable onPress={onClose} style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>{t.close}</Text>
-          </Pressable>
+          {subpage === 'main' ? (
+            <Pressable onPress={handleClose} style={styles.primaryBtn}>
+              <Text style={styles.primaryBtnText}>{t.close}</Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => navigateTo('main')} style={styles.primaryBtn}>
+              <Text style={styles.primaryBtnText}>
+                {settings.language === 'ru' ? '← Назад' : '← Back'}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
 
@@ -229,9 +360,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginBottom: 10,
   },
+  headerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(229, 185, 78, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 78, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backBtnText: {
+    color: PALETTE.goldSoft,
+    fontSize: 16,
+    fontWeight: '800',
+  },
   title: {
+    flex: 1,
     color: PALETTE.goldSoft,
     fontSize: 20,
     fontWeight: '800',
@@ -251,6 +405,31 @@ const styles = StyleSheet.create({
   },
   scrollBody: {
     paddingBottom: 6,
+  },
+  submenuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: PALETTE.surfaceBorder,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    marginBottom: 8,
+  },
+  submenuIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: 'rgba(229, 185, 78, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 78, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submenuIconText: {
+    fontSize: 18,
   },
   sectionHeader: {
     color: PALETTE.goldSoft,

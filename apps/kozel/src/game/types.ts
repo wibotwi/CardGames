@@ -110,6 +110,8 @@ export interface GameSettings {
   cardFaceStyle: CardFaceStyle;
   cardBackStyle: CardBackStyle;
   language: Language;
+  /** Russian suit name for ♣: 'trefy' (Трефы) or 'kresti' (Крести) */
+  clubsNaming: import('@card-games/core').ClubsNaming;
 }
 
 export interface TrickPlay {

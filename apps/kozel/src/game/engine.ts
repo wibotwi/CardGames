@@ -741,7 +741,11 @@ export function enterPostDealPhase(
   teamASwapped = false,
   teamBSwapped = false
 ): GameState {
-  if (!state.settings.allowSingleTrumpSwap) {
+  if (
+    !state.settings.allowSingleTrumpSwap ||
+    state.lastRevealStyle === 'fourTableCards' ||
+    state.playedCards.length > 0
+  ) {
     return {
       ...state,
       phase: 'playing',

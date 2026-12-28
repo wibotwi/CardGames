@@ -1,4 +1,10 @@
-import { AnimationSpeed, CardBackStyle, CardFaceStyle, Language } from '@card-games/core';
+import {
+  AnimationSpeed,
+  CardBackStyle,
+  CardFaceStyle,
+  ClubsNaming,
+  Language,
+} from '@card-games/core';
 
 export interface CardStyleStrings {
   settingCardFace: string;
@@ -13,6 +19,37 @@ export interface AnimationSpeedStrings {
   hint: string;
   options: Record<AnimationSpeed, string>;
 }
+
+export const CLUBS_NAMING_STRINGS = {
+  label: 'Название масти ♣\uFE0E',
+  options: {
+    trefy: 'Трефы ♣\uFE0E',
+    kresti: 'Крести ♣\uFE0E',
+  } as Record<ClubsNaming, string>,
+};
+
+export const SETTINGS_SUBMENU_STRINGS: Record<
+  Language,
+  {
+    gameRules: string;
+    gameRulesSub: string;
+    advanced: string;
+    advancedSub: string;
+  }
+> = {
+  ru: {
+    gameRules: 'Правила игры',
+    gameRulesSub: 'Счёт, 120:0, 60:60, 4 Дамы, пересдача и вскрытие',
+    advanced: 'Дополнительно',
+    advancedSub: 'Кочерга/Шаха, Трефы/Крести, анимации',
+  },
+  en: {
+    gameRules: 'Game Rules',
+    gameRulesSub: 'Scoring, shutout, 60:60, 4 Queens, redeals & reveal',
+    advanced: 'Advanced',
+    advancedSub: 'Top trump, animations & display options',
+  },
+};
 
 export const ANIMATION_SPEED_STRINGS: Record<Language, AnimationSpeedStrings> = {
   ru: {

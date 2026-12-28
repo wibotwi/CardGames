@@ -36,6 +36,7 @@ export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
   cardFaceStyle: 'classic',
   cardBackStyle: 'crimson',
   language: 'ru',
+  clubsNaming: 'trefy',
 };
 
 /**

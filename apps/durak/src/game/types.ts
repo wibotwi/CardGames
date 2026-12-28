@@ -5,6 +5,7 @@ import {
   Card,
   CardBackStyle,
   CardFaceStyle,
+  ClubsNaming,
   Language,
   Suit,
 } from '@card-games/core';
@@ -42,6 +43,8 @@ export interface DurakSettings {
   cardFaceStyle: CardFaceStyle;
   cardBackStyle: CardBackStyle;
   language: Language;
+  /** Russian suit name for ♣: 'trefy' (Трефы) or 'kresti' (Крести) */
+  clubsNaming: ClubsNaming;
 }
 
 export interface TablePair {

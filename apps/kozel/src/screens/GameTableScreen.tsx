@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { formatPartnerName, getSuitNames } from '@card-games/core';
 import {
   AnimatedTableCard,
   CARD_FLIGHT_MS,
@@ -583,13 +584,18 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const winningSeatInTrick =
     state.phase === 'trickComplete' ? state.lastCompletedTrick?.winnerSeat : null;
 
+  const suitNames = getSuitNames(
+    state.settings.language,
+    state.settings.clubsNaming ?? 'trefy'
+  );
+
   // Dynamic status banner text
   let statusBanner = t.yourTurn;
   let statusHighlight = isHumanTurn;
 
   if (activeAiTrumpAnnouncement) {
     statusBanner = t.revealDecidedBanner(
-      t.suitNames[activeAiTrumpAnnouncement.suit]
+      suitNames[activeAiTrumpAnnouncement.suit]
     );
     statusHighlight = true;
   } else if (state.phase === 'dealCheck' && state.dealCheck) {
@@ -637,7 +643,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               : t.revealRedealBanner;
       statusHighlight = true;
     } else if (rev.decidedTrump) {
-      statusBanner = t.revealDecidedBanner(t.suitNames[rev.decidedTrump]);
+      statusBanner = t.revealDecidedBanner(suitNames[rev.decidedTrump]);
       statusHighlight = true;
     } else if (rev.style === 'blindThree') {
       statusBanner =
@@ -737,7 +743,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               { fontSize: Math.round((isCompactLandscape ? 11 : 12) * layout.scale) },
             ]}
           >
-            {t.seatNames[seat]}
+            {isPartner
+              ? formatPartnerName(t.seatNames[seat], state.settings.language)
+              : t.seatNames[seat]}
           </Text>
         </View>
 
@@ -834,7 +842,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               >
                 {SUIT_GLYPH[suit]}
               </Text>
-              <Text style={styles.suitBtnLabel}>{t.suitNames[suit]}</Text>
+              <Text style={styles.suitBtnLabel}>{suitNames[suit]}</Text>
             </Pressable>
           );
         })}
@@ -864,7 +872,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             >
               {SUIT_GLYPH[suit]}
             </Text>
-            <Text style={styles.announcedSuitName}>{t.suitNames[suit]}</Text>
+            <Text style={styles.announcedSuitName}>{suitNames[suit]}</Text>
           </View>
         </View>
       );
@@ -967,7 +975,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                   {SUIT_GLYPH[rev.decidedTrump]}
                 </Text>
                 <Text style={styles.dominantCalloutText}>
-                  {t.revealDecidedBanner(t.suitNames[rev.decidedTrump])}
+                  {t.revealDecidedBanner(suitNames[rev.decidedTrump])}
                 </Text>
               </View>
             )}
@@ -1523,7 +1531,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                     >
                       {SUIT_GLYPH[displayedTrumpSuit]}{' '}
                     </Text>
-                    {t.suitNames[displayedTrumpSuit].replace(/\s*[♣♠♥♦]/, '')}
+                    {suitNames[displayedTrumpSuit].replace(/\s*[♣♠♥♦]\uFE0E?/, '')}
                   </Text>
                 )}
               </View>

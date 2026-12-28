@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatPartnerName,
+  getSuitName,
+  getSuitNames,
+} from '@card-games/core';
+import {
   chooseAiCard,
   chooseAiSuitFromHand,
   chooseAiTrumpRevealStyle,
@@ -603,6 +608,64 @@ describe('Single-Trump Partner Swap («Отдача последнего коз�
     state = completeHumanReturnCardSwap(state, '7_diamonds');
     expect(state.hands[0].some((c) => c.id === 'J_diamonds')).toBe(true);
     expect(state.hands[2].some((c) => c.id === '7_diamonds')).toBe(true);
+  });
+
+  it('skips single-trump swap in B3 (fourTableCards) because Trick #1 has already been played', () => {
+    const base = createNewMatch({ allowSingleTrumpSwap: true }, seededRng(3));
+    const hands = {
+      0: [
+        createCard('hearts', '8'), // single trump
+        createCard('spades', 'A'),
+        createCard('spades', '10'),
+        createCard('spades', 'K'),
+        createCard('spades', '9'),
+        createCard('diamonds', 'A'),
+        createCard('diamonds', '10'),
+      ],
+      1: [
+        createCard('clubs', 'A'),
+        createCard('clubs', '10'),
+        createCard('clubs', 'K'),
+        createCard('clubs', '9'),
+        createCard('clubs', '8'),
+        createCard('spades', '8'),
+        createCard('diamonds', 'K'),
+      ],
+      2: [
+        createCard('clubs', 'Q'),
+        createCard('spades', 'Q'),
+        createCard('hearts', 'A'),
+        createCard('hearts', '10'),
+        createCard('diamonds', '9'),
+        createCard('diamonds', '8'),
+        createCard('diamonds', '7'),
+      ],
+      3: [
+        createCard('hearts', 'Q'),
+        createCard('diamonds', 'Q'),
+        createCard('clubs', 'J'),
+        createCard('spades', 'J'),
+        createCard('hearts', 'J'),
+        createCard('diamonds', 'J'),
+        createCard('clubs', '7'),
+      ],
+    };
+
+    const next = enterPostDealPhase({
+      ...base,
+      trumpSuit: 'hearts',
+      roundTopTrumpMode: 'seven',
+      lastRevealStyle: 'fourTableCards',
+      playedCards: [
+        createCard('hearts', '9'),
+        createCard('spades', '7'),
+        createCard('hearts', '7'),
+        createCard('hearts', 'K'),
+      ],
+      hands,
+    });
+    expect(next.phase).toBe('playing');
+    expect(next.trumpSwap).toBeNull();
   });
 });
 
@@ -1210,7 +1273,18 @@ describe('v1.4.0 Rules: <=13 pts redeal, 4 Queens order/reshuffle, clear score, 
     expect(catchState.trumpReveal?.needsRedeal).toBe(true);
     expect(catchState.trumpReveal?.redealReason).toBe('queenCaughtOnTable');
   });
+
+  it('supports RU Трефы vs Крести clubs naming (EN unaffected) and partner name formatting', () => {
+    expect(getSuitName('clubs', 'ru', 'trefy')).toBe('Трефы ♣\uFE0E');
+    expect(getSuitName('clubs', 'ru', 'kresti')).toBe('Крести ♣\uFE0E');
+    expect(getSuitName('clubs', 'en', 'kresti')).toBe('Clubs ♣\uFE0E');
+    expect(getSuitNames('ru', 'kresti').clubs).toBe('Крести ♣\uFE0E');
+    expect(getSuitNames('ru', 'kresti').spades).toBe('Пики ♠\uFE0E');
+    expect(formatPartnerName('Борис', 'ru')).toBe('Борис (напарник)');
+    expect(formatPartnerName('Boris', 'en')).toBe('Boris (partner)');
+  });
 });
+
 
 
 

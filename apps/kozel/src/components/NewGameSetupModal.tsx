@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { formatPartnerName } from '@card-games/core';
 import { BLACK_TEAM_COLOR, RED_TEAM_COLOR } from '../game/teamDisplay';
 import {
   AiDifficulty,
@@ -110,10 +111,16 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                     <View style={styles.botInfo}>
                       <View style={styles.botNameRow}>
                         <View style={[styles.dot, { backgroundColor: dotColor }]} />
-                        <Text style={styles.botName}>{t.seatNames[seat]}</Text>
-                        <Text style={styles.botRole}>
-                          · {isPartner ? t.setupPartnerHint : t.setupOpponentHint}
+                        <Text style={styles.botName}>
+                          {isPartner
+                            ? formatPartnerName(t.seatNames[seat], settings.language)
+                            : t.seatNames[seat]}
                         </Text>
+                        {!isPartner && (
+                          <Text style={styles.botRole}>
+                            · {t.setupOpponentHint}
+                          </Text>
+                        )}
                       </View>
                     </View>
                     <View style={styles.segmented}>
