@@ -1,4 +1,4 @@
-import { CardBackStyle, CardFaceStyle, Language } from '@card-games/core';
+import { AnimationSpeed, CardBackStyle, CardFaceStyle, Language } from '@card-games/core';
 
 export interface CardStyleStrings {
   settingCardFace: string;
@@ -6,6 +6,46 @@ export interface CardStyleStrings {
   cardFaceLabels: Record<CardFaceStyle, string>;
   cardFaceDescs: Record<CardFaceStyle, string>;
   cardBackLabels: Record<CardBackStyle, string>;
+}
+
+export interface AnimationSpeedStrings {
+  label: string;
+  hint: string;
+  options: Record<AnimationSpeed, string>;
+}
+
+export const ANIMATION_SPEED_STRINGS: Record<Language, AnimationSpeedStrings> = {
+  ru: {
+    label: 'Скорость анимаций',
+    hint: '«Мгновенно» отключает анимации карт.',
+    options: {
+      slow: 'Медленно',
+      normal: 'Обычно',
+      fast: 'Быстро',
+      fastest: 'Мгновенно',
+    },
+  },
+  en: {
+    label: 'Animation Speed',
+    hint: 'Fastest disables card animations.',
+    options: {
+      slow: 'Slow',
+      normal: 'Normal',
+      fast: 'Fast',
+      fastest: 'Fastest',
+    },
+  },
+};
+
+export function formatStatsPillSummary(
+  language: Language,
+  wins: number,
+  losses: number,
+  winRatePct: number
+): string {
+  return language === 'ru'
+    ? `${wins}В · ${losses}П (${winRatePct}%)`
+    : `${wins}W · ${losses}L (${winRatePct}%)`;
 }
 
 export const CARD_STYLE_STRINGS: Record<Language, CardStyleStrings> = {

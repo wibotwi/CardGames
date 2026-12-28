@@ -5,3 +5,4 @@ export * from './PlayingCard';
 export * from './CardFacePickerModal';
 export * from './CardBackPickerModal';
 export * from './TabbedRulesModal';
+export * from './AnimatedTableCard';

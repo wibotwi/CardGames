@@ -23,6 +23,7 @@ export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
   playerCount: 2,
   firstBoutLimitFive: true,
   throwInScope: 'neighbors',
+  partnerTalk: 'relaxed',
   aiDifficulty: 'medium',
   aiSeatDifficulties: {
     1: 'medium',
@@ -31,6 +32,7 @@ export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
     4: 'medium',
   },
   aiSpeed: 'normal',
+  animationSpeed: 'normal',
   cardFaceStyle: 'classic',
   cardBackStyle: 'crimson',
   language: 'ru',
@@ -109,7 +111,7 @@ export function canBeatCard(
 }
 
 /**
- * Sorts a Durak hand: plain suits grouped neatly ascending, then trumps on the right ascending.
+ * Sorts a Durak hand: trumps on the left ascending, then plain suits grouped neatly ascending.
  */
 export function sortDurakHand(hand: readonly Card[], trumpSuit: Suit): Card[] {
   const suitOrder: Record<Suit, number> = {
@@ -121,7 +123,7 @@ export function sortDurakHand(hand: readonly Card[], trumpSuit: Suit): Card[] {
   return [...hand].sort((a, b) => {
     const aTrump = a.suit === trumpSuit;
     const bTrump = b.suit === trumpSuit;
-    if (aTrump !== bTrump) return aTrump ? 1 : -1;
+    if (aTrump !== bTrump) return aTrump ? -1 : 1;
     if (a.suit !== b.suit) return suitOrder[a.suit] - suitOrder[b.suit];
     return getCardRankPower(a) - getCardRankPower(b);
   });
@@ -209,9 +211,10 @@ export function getRanksOnTable(table: readonly TablePair[]): Set<Card['rank']> 
  * starting with the primary attacker and continuing clockwise.
  * - In 2v2: ONLY active opponents of `defenderSeat` may throw in (never defender's partner!).
  * - In FFA: respects `throwInScope` (`neighbors` vs `all`).
+ *   When `neighbors` is active and players have finished (deck empty & 0 cards),
+ *   the defender's left & right neighbors are dynamically reconsidered among the remaining players.
  */
 export function getEligibleThrowInSeats(state: DurakState): Seat[] {
-  const active = getActiveSeats(state);
   const startIdx = state.seats.indexOf(state.attackerSeat);
 
   const ordered: Seat[] = [];
@@ -227,15 +230,29 @@ export function getEligibleThrowInSeats(state: DurakState): Seat[] {
     return ordered;
   }
 
-  if (state.settings.throwInScope === 'all' || active.length <= 3) {
+  if (state.settings.throwInScope === 'all') {
     return ordered;
   }
 
-  // Neighbors only in 4–5 player FFA games: left & right active neighbors of defenderSeat
-  const defIdx = active.indexOf(state.defenderSeat);
+  // While the deck still has cards, nobody has finished yet — empty hands draw back up to 6.
+  // Once the deck is empty, finished seats leave the ring so adjacent remaining players become neighbors.
+  const tableRing =
+    state.deck.length > 0
+      ? state.seats
+      : state.seats.filter(
+          (s) =>
+            s === state.defenderSeat ||
+            (state.hands[s].length > 0 && !state.finishedOrder.includes(s))
+        );
+
+  if (tableRing.length <= 3) {
+    return ordered;
+  }
+
+  const defIdx = tableRing.indexOf(state.defenderSeat);
   if (defIdx === -1) return ordered;
-  const leftNeighbor = active[(defIdx - 1 + active.length) % active.length];
-  const rightNeighbor = active[(defIdx + 1) % active.length];
+  const leftNeighbor = tableRing[(defIdx - 1 + tableRing.length) % tableRing.length];
+  const rightNeighbor = tableRing[(defIdx + 1) % tableRing.length];
   const allowed = new Set<Seat>([leftNeighbor, rightNeighbor, state.attackerSeat]);
   return ordered.filter((s) => allowed.has(s));
 }

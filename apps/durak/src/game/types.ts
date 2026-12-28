@@ -1,6 +1,7 @@
 import {
   AiDifficulty,
   AiSpeed,
+  AnimationSpeed,
   Card,
   CardBackStyle,
   CardFaceStyle,
@@ -13,6 +14,8 @@ export type DurakMode = 'podkidnoy' | 'perevodnoy';
 export type DurakDeckSize = 24 | 36 | 52;
 export type DurakPlayerCount = 2 | 3 | 4 | 5;
 export type ThrowInScope = 'neighbors' | 'all';
+export type DurakAnimationSpeed = AnimationSpeed;
+export type PartnerTalkMode = 'strict' | 'relaxed';
 export type Seat = 0 | 1 | 2 | 3 | 4;
 export type BotSeat = 1 | 2 | 3 | 4;
 export type DurakTeam = 'A' | 'B';
@@ -29,9 +32,13 @@ export interface DurakSettings {
   firstBoutLimitFive: boolean;
   /** In 3–5 player FFA games: only neighbors of defender or all non-defenders can throw in */
   throwInScope: ThrowInScope;
+  /** In 2v2 Teams: 'relaxed' shows partner throw-in intent bubble, 'strict' shows no hints */
+  partnerTalk: PartnerTalkMode;
   aiDifficulty: AiDifficulty;
   aiSeatDifficulties: Record<BotSeat, AiDifficulty>;
   aiSpeed: AiSpeed;
+  /** Card movement & bout sweep animation speed ('fastest' disables animations completely) */
+  animationSpeed: DurakAnimationSpeed;
   cardFaceStyle: CardFaceStyle;
   cardBackStyle: CardBackStyle;
   language: Language;
@@ -41,6 +48,24 @@ export interface TablePair {
   attack: Card;
   defense: Card | null;
   attackedBy: Seat;
+  defendedBy?: Seat | null;
+  isTransfer?: boolean;
+}
+
+export type DurakActionType =
+  | 'attack'
+  | 'throwIn'
+  | 'defend'
+  | 'transfer'
+  | 'take'
+  | 'pass';
+
+export interface DurakActionEvent {
+  seq: number;
+  seat: Seat;
+  type: DurakActionType;
+  card?: Card;
+  hadLegalCards?: boolean;
 }
 
 export type DurakPhase =
@@ -68,12 +93,16 @@ export interface DurakState {
   defenderSeat: Seat;
   activeActorSeat: Seat;
   passedSeats: Seat[];
+  /** Seats that yielded once while holding legal cards so they get one final chance if others pass */
+  deferredSeats?: Seat[];
   /** Maximum total attacking cards allowed in the current bout */
   boutCardLimit: number;
   defenderTaking: boolean;
   hadFirstDiscard: boolean;
   boutNumber: number;
   lastBoutResult: BoutResult | null;
+  /** Most recent gameplay action for clear UI narration and per-seat callouts */
+  lastAction?: DurakActionEvent | null;
   /** Seats in order they went out (emptied hand) */
   finishedOrder: Seat[];
   /** In FFA: the player left holding cards (null = Draw). In 2v2: last seat of losing team (null = Draw). */
@@ -84,5 +113,7 @@ export interface DurakState {
   sessionWins: number;
   sessionLosses: number;
   sessionDraws: number;
+  /** Per-seat count of how many times each player was left as Durak in the current session */
+  sessionDurakCounts?: Record<Seat, number>;
   settings: DurakSettings;
 }

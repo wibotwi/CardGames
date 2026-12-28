@@ -24,7 +24,11 @@ import {
 } from '../game/types';
 import { TRANSLATIONS } from '../i18n/translations';
 import { PALETTE } from '../theme/layout';
-import { CardBackPickerModal, CardFacePickerModal } from '@card-games/ui';
+import {
+  ANIMATION_SPEED_STRINGS,
+  CardBackPickerModal,
+  CardFacePickerModal,
+} from '@card-games/ui';
 import { CardBack, PlayingCard } from './PlayingCard';
 
 interface SettingsModalProps {
@@ -51,12 +55,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [backPickerOpen, setBackPickerOpen] = useState(false);
 
   const t = TRANSLATIONS[settings.language];
+  const animText = ANIMATION_SPEED_STRINGS[settings.language];
 
+  const animationSpeeds: {
+    key: import('@card-games/core').AnimationSpeed;
+    label: string;
+  }[] = [
+    { key: 'slow', label: animText.options.slow },
+    { key: 'normal', label: animText.options.normal },
+    { key: 'fast', label: animText.options.fast },
+    { key: 'fastest', label: animText.options.fastest },
+  ];
   const difficulties: AiDifficulty[] = ['easy', 'medium', 'hard'];
   const speeds: { key: AiSpeed; label: string }[] = [
-    { key: 'fast', label: t.speedFast },
-    { key: 'normal', label: t.speedNormal },
     { key: 'relaxed', label: t.speedRelaxed },
+    { key: 'normal', label: t.speedNormal },
+    { key: 'fast', label: t.speedFast },
   ];
   const languages: { key: Language; label: string }[] = [
     { key: 'ru', label: 'Русский' },
@@ -449,6 +463,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </View>
               ))}
             </View>
+
+            <Text style={styles.label}>{animText.label}</Text>
+            <View style={styles.segmented}>
+              {animationSpeeds.map((item) => {
+                const active = (settings.animationSpeed ?? 'normal') === item.key;
+                return (
+                  <Pressable
+                    key={item.key}
+                    onPress={() => onUpdate({ animationSpeed: item.key })}
+                    style={[
+                      styles.segmentBtn,
+                      { paddingHorizontal: 3 },
+                      active && styles.segmentBtnActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        styles.segmentTextSmall,
+                        active && styles.segmentTextActive,
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.helperText}>{animText.hint}</Text>
 
             <Text style={styles.label}>{t.settingAiSpeed}</Text>
             <View style={styles.segmented}>

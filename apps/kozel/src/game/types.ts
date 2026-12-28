@@ -33,6 +33,8 @@ export type Language = 'ru' | 'en';
 
 export type AiSpeed = 'fast' | 'normal' | 'relaxed';
 
+export type AnimationSpeed = import('@card-games/core').AnimationSpeed;
+
 export type AiDifficulty = 'easy' | 'medium' | 'hard';
 
 /** Top permanent trump card: ♣7 («Кочерга») or ♣6 («Шаха») */
@@ -104,6 +106,7 @@ export interface GameSettings {
   /** Individual AI difficulty per bot seat (1 = Ivan, 2 = Partner, 3 = Olga) */
   aiSeatDifficulties: Record<AiSeat, AiDifficulty>;
   aiSpeed: AiSpeed;
+  animationSpeed: AnimationSpeed;
   cardFaceStyle: CardFaceStyle;
   cardBackStyle: CardBackStyle;
   language: Language;

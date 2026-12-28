@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PALETTE, useTableLayout } from '@card-games/ui';
+import { formatStatsPillSummary, PALETTE, useTableLayout } from '@card-games/ui';
 import { DurakSettings, DurakState } from '../game/types';
 import { DURAK_TRANSLATIONS } from '../i18n/translations';
 import { computeDurakStats, DurakFinishedGame } from '../storage/stats';
@@ -112,7 +112,12 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
                 {stats.gamesPlayed > 0 && (
                   <View style={styles.statsPill}>
                     <Text style={styles.statsPillText}>
-                      {stats.wins}W · {stats.losses}L ({stats.winRatePct}%)
+                      {formatStatsPillSummary(
+                        settings.language,
+                        stats.wins,
+                        stats.losses,
+                        stats.winRatePct
+                      )}
                     </Text>
                   </View>
                 )}

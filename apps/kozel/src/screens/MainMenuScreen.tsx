@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { formatStatsPillSummary } from '@card-games/ui';
 import { getTeamDisplay } from '../game/teamDisplay';
 import { GameSettings, GameState } from '../game/types';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -113,7 +114,12 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
                 {stats.totalGames > 0 && (
                   <View style={styles.statsPill}>
                     <Text style={styles.statsPillText}>
-                      {stats.wins}W · {stats.losses}L ({stats.winRate}%)
+                      {formatStatsPillSummary(
+                        settings.language,
+                        stats.wins,
+                        stats.losses,
+                        stats.winRate
+                      )}
                     </Text>
                   </View>
                 )}

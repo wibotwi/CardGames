@@ -1,5 +1,5 @@
 import { loadJson, removeKey, saveJson } from '@card-games/core';
-import { DEFAULT_DURAK_SETTINGS } from '../game/rules';
+import { DEFAULT_DURAK_SETTINGS, sortDurakHand } from '../game/rules';
 import { DurakSettings, DurakState } from '../game/types';
 
 const SETTINGS_KEY = 'durak:settings:v1';
@@ -27,16 +27,18 @@ export async function loadSavedDurakGame(): Promise<DurakState | null> {
   if (!parsed || !parsed.hands || !parsed.settings || !parsed.seats) {
     return null;
   }
+  const sortIfPossible = (cards: DurakState['hands'][0] | undefined) =>
+    parsed.trumpSuit ? sortDurakHand(cards ?? [], parsed.trumpSuit) : cards ?? [];
   return {
     ...parsed,
     gameFormat: parsed.gameFormat ?? 'freeForAll',
     loserTeam: parsed.loserTeam ?? null,
     hands: {
-      0: parsed.hands[0] ?? [],
-      1: parsed.hands[1] ?? [],
-      2: parsed.hands[2] ?? [],
-      3: parsed.hands[3] ?? [],
-      4: parsed.hands[4] ?? [],
+      0: sortIfPossible(parsed.hands[0]),
+      1: sortIfPossible(parsed.hands[1]),
+      2: sortIfPossible(parsed.hands[2]),
+      3: sortIfPossible(parsed.hands[3]),
+      4: sortIfPossible(parsed.hands[4]),
     },
     settings: {
       ...DEFAULT_DURAK_SETTINGS,

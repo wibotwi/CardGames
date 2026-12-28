@@ -17,6 +17,8 @@ import {
   DurakMode,
   DurakPlayerCount,
   DurakSettings,
+  PartnerTalkMode,
+  ThrowInScope,
 } from '../game/types';
 import { DURAK_TRANSLATIONS } from '../i18n/translations';
 
@@ -46,6 +48,12 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   const [firstBoutLimitFive, setFirstBoutLimitFive] = useState<boolean>(
     defaultSettings.firstBoutLimitFive
   );
+  const [throwInScope, setThrowInScope] = useState<ThrowInScope>(
+    defaultSettings.throwInScope
+  );
+  const [partnerTalk, setPartnerTalk] = useState<PartnerTalkMode>(
+    defaultSettings.partnerTalk
+  );
   const [aiSeats, setAiSeats] = useState<Record<BotSeat, AiDifficulty>>({
     ...defaultSettings.aiSeatDifficulties,
   });
@@ -57,6 +65,8 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       setPlayerCount(defaultSettings.playerCount);
       setDeckSize(defaultSettings.deckSize);
       setFirstBoutLimitFive(defaultSettings.firstBoutLimitFive);
+      setThrowInScope(defaultSettings.throwInScope);
+      setPartnerTalk(defaultSettings.partnerTalk);
       setAiSeats({ ...defaultSettings.aiSeatDifficulties });
     }
   }, [visible, defaultSettings]);
@@ -207,6 +217,63 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
               })}
             </View>
 
+            {/* Throw-in scope (Neighbors vs All) — relevant for 4–5P Solo */}
+            {gameFormat === 'freeForAll' && effectivePlayers >= 4 && (
+              <>
+                <Text style={styles.label}>{t.setupThrowInScope}</Text>
+                <View style={styles.segmented}>
+                  {(
+                    [
+                      { key: 'neighbors', label: t.setupThrowInNeighbors },
+                      { key: 'all', label: t.setupThrowInAll },
+                    ] as { key: ThrowInScope; label: string }[]
+                  ).map((opt) => {
+                    const active = throwInScope === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => setThrowInScope(opt.key)}
+                        style={[styles.segBtn, active && styles.segBtnActive]}
+                      >
+                        <Text style={[styles.segText, active && styles.segTextActive]}>
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
+            {/* 2v2 Partner Communication: Relaxed (auto bubble) vs Strict */}
+            {gameFormat === 'teams2v2' && (
+              <>
+                <Text style={styles.label}>{t.setupPartnerTalk}</Text>
+                <View style={styles.segmented}>
+                  {(
+                    [
+                      { key: 'relaxed', label: t.setupPartnerTalkRelaxed },
+                      { key: 'strict', label: t.setupPartnerTalkStrict },
+                    ] as { key: PartnerTalkMode; label: string }[]
+                  ).map((opt) => {
+                    const active = partnerTalk === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => setPartnerTalk(opt.key)}
+                        style={[styles.segBtn, active && styles.segBtnActive]}
+                      >
+                        <Text style={[styles.segText, active && styles.segTextActive]}>
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.helperText}>{t.setupPartnerTalkDesc}</Text>
+              </>
+            )}
+
             {/* Individual AI levels */}
             <Text style={styles.label}>{t.setupAiLevels}</Text>
             <View style={styles.botList}>
@@ -266,6 +333,8 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                 playerCount: effectivePlayers,
                 deckSize: effectiveDeck,
                 firstBoutLimitFive,
+                throwInScope,
+                partnerTalk,
                 aiSeatDifficulties: aiSeats,
               })
             }
@@ -330,6 +399,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 12,
     marginBottom: 6,
+  },
+  helperText: {
+    color: PALETTE.textMuted,
+    fontSize: 11,
+    marginTop: 4,
+    lineHeight: 15,
   },
   segmented: {
     flexDirection: 'row',

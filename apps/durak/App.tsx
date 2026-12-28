@@ -52,7 +52,15 @@ export default function App() {
       if (!active) return;
       setSettings(storedSettings);
       if (storedGame) {
-        setSavedGame(updateDurakSettings(storedGame, storedSettings));
+        setSavedGame(
+          updateDurakSettings(storedGame, {
+            cardFaceStyle: storedSettings.cardFaceStyle,
+            cardBackStyle: storedSettings.cardBackStyle,
+            aiSpeed: storedSettings.aiSpeed,
+            animationSpeed: storedSettings.animationSpeed,
+            language: storedSettings.language,
+          })
+        );
       }
       setHistory(storedHistory);
       setHydrated(true);
@@ -100,6 +108,7 @@ export default function App() {
       deckSize: savedGame.settings.deckSize,
       playerCount: savedGame.playerCount,
       boutsPlayed: savedGame.boutNumber,
+      loserSeat: savedGame.loserSeat,
     };
 
     appendDurakHistory(rec).then((next) => setHistory(next));
@@ -148,6 +157,7 @@ export default function App() {
         sessionWins: prev.sessionWins,
         sessionLosses: prev.sessionLosses,
         sessionDraws: prev.sessionDraws,
+        sessionDurakCounts: prev.sessionDurakCounts,
         previousLoser: prev.loserSeat,
       });
     });

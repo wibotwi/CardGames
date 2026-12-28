@@ -1,6 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
+  LayoutChangeEvent,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,20 +16,29 @@ import {
   AiSpeed,
   Card,
   isRedSuit,
+  RANK_SHORT,
   SUIT_GLYPH,
   SUIT_NAMES,
 } from '@card-games/core';
 import {
+  AnimatedTableCard,
+  CARD_FLIGHT_MS,
   CardBack,
+  getSeatOriginOffset,
   PALETTE,
   PlayingCard,
+  TABLE_SWEEP_MS,
   triggerLightHaptic,
   triggerSelectionHaptic,
   triggerSuccessHaptic,
   useTableLayout,
 } from '@card-games/ui';
 import { SettingsModal } from '../components/SettingsModal';
-import { chooseAiAttackAction, chooseAiDefenseAction } from '../game/ai';
+import {
+  chooseAiAttackAction,
+  chooseAiDefenseAction,
+  getPartnerThrowInSignal,
+} from '../game/ai';
 import {
   collectBout,
   declareTake,
@@ -38,19 +51,33 @@ import {
 import {
   canBeatCard,
   getAllPlayableDefenseCards,
+  getEligibleThrowInSeats,
   getLegalAttackCards,
   getLegalTransferCards,
   getUndefendedIndices,
   isTrumpCard,
+  sortDurakHand,
 } from '../game/rules';
-import { DurakSettings, DurakState, Seat } from '../game/types';
+import {
+  DurakSettings,
+  DurakState,
+  Seat,
+} from '../game/types';
 import { DURAK_TRANSLATIONS } from '../i18n/translations';
 
-const AI_DELAY_MS: Record<AiSpeed, number> = {
-  fast: 280,
-  normal: 540,
-  relaxed: 880,
+const AI_MOVE_DELAY_MS: Record<AiSpeed, number> = {
+  fast: 480,
+  normal: 840,
+  relaxed: 1260,
 };
+
+const BOUT_PAUSE_MS: Record<AiSpeed, number> = {
+  fast: 760,
+  normal: 1220,
+  relaxed: 1750,
+};
+
+const QUIET_PASS_DELAY_MS = 70;
 
 interface GameTableScreenProps {
   state: DurakState;
@@ -69,13 +96,46 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedAttackIdx, setSelectedAttackIdx] = useState<number | null>(null);
+  const [transferMode, setTransferMode] = useState(false);
+  const [feltSize, setFeltSize] = useState({ width: 380, height: 460 });
   const layout = useTableLayout();
+
+  // Track cards already on the table when opening a resumed game so they don't replay flight
+  const initialTableIdsRef = useRef<Set<string>>(
+    new Set(
+      state.table.flatMap((p) =>
+        p.defense ? [p.attack.id, p.defense.id] : [p.attack.id]
+      )
+    )
+  );
+  useEffect(() => {
+    if (state.table.length === 0 && initialTableIdsRef.current.size > 0) {
+      initialTableIdsRef.current = new Set();
+    }
+  }, [state.table.length]);
+
+  // Bout sweep-off animation (cards glide cleanly into Discard or Defender's hand)
+  const boutSweepAnim = useRef(new Animated.Value(0)).current;
+  const isSweepingRef = useRef(false);
+  const sweepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const lang = state.settings.language;
   const t = DURAK_TRANSLATIONS[lang];
   const faceStyle = state.settings.cardFaceStyle;
   const backStyle = state.settings.cardBackStyle;
   const isCompactLandscape = layout.isLandscape && !layout.isTablet;
+  const isTeams = state.gameFormat === 'teams2v2';
+  const isFivePlayer = state.seats.includes(4);
+
+  const formatCardLabel = useCallback(
+    (card: Card) => `${RANK_SHORT[lang][card.rank]}${SUIT_GLYPH[card.suit]}`,
+    [lang]
+  );
+
+  const getDisplaySeatName = useCallback(
+    (seat: Seat) => (isTeams && seat === 2 ? t.partnerLabel : t.seatNames[seat]),
+    [isTeams, t]
+  );
 
   const isHumanAttacking =
     (state.phase === 'attack' || state.phase === 'throwInAfterTake') &&
@@ -104,24 +164,75 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   useEffect(() => {
     if (state.phase !== 'defend') {
       setSelectedAttackIdx(null);
+      setTransferMode(false);
     }
   }, [state.phase]);
 
-  // Playable card IDs for human hand
+  // Sorted legal transfer cards (trumps on the left to match hand order)
   const legalTransferCards = useMemo(
-    () => (isHumanDefending ? getLegalTransferCards(state) : []),
+    () =>
+      isHumanDefending
+        ? sortDurakHand(getLegalTransferCards(state), state.trumpSuit)
+        : [],
     [isHumanDefending, state]
   );
+
+  useEffect(() => {
+    if (!isHumanDefending || legalTransferCards.length < 2) {
+      setTransferMode(false);
+    }
+  }, [isHumanDefending, legalTransferCards.length]);
 
   const playableCardIds = useMemo(() => {
     if (isHumanAttacking) {
       return new Set(getLegalAttackCards(state, 0).map((c) => c.id));
     }
     if (isHumanDefending) {
+      if (transferMode && legalTransferCards.length > 0) {
+        return new Set(legalTransferCards.map((c) => c.id));
+      }
       return new Set(getAllPlayableDefenseCards(state).map((c) => c.id));
     }
     return new Set<string>();
-  }, [isHumanAttacking, isHumanDefending, state]);
+  }, [isHumanAttacking, isHumanDefending, transferMode, legalTransferCards, state]);
+
+  const animationSpeed = state.settings.animationSpeed ?? 'normal';
+  const animationsDisabled = animationSpeed === 'fastest';
+  const flightDurationMs = CARD_FLIGHT_MS[animationSpeed];
+  const sweepDurationMs = TABLE_SWEEP_MS[animationSpeed];
+
+  // 2v2 Relaxed partner auto-bubble signal (honest: reads only Seat 2's hand + table)
+  const partnerSignal = useMemo(() => getPartnerThrowInSignal(state), [state]);
+
+  // Second-chance throw-in state: if human yields while holding legal cards and others pass,
+  // human gets one final chance to decide whether to play a high card or finish the bout.
+  const isHumanSecondChance =
+    isHumanAttacking &&
+    state.table.length > 0 &&
+    (state.deferredSeats ?? []).includes(0);
+
+  const otherUnpassedAttackers = useMemo(() => {
+    if (!isHumanAttacking || state.table.length === 0) return [];
+    return getEligibleThrowInSeats(state).filter(
+      (s) => s !== 0 && !state.passedSeats.includes(s)
+    );
+  }, [isHumanAttacking, state]);
+
+  const partnerAlreadySignaledNothing = isTeams && partnerSignal?.kind === 'none';
+  const canDeferToOthers =
+    otherUnpassedAttackers.length > 0 &&
+    !isHumanSecondChance &&
+    !partnerAlreadySignaledNothing;
+
+  // Check if the current AI throw-in actor has zero legal cards (so we pass quietly without blinking).
+  // Exception: if human explicitly deferred to them to see what they'd do, let them visibly show "Пас".
+  const humanDeferredWaitingOnAi = (state.deferredSeats ?? []).includes(0);
+  const isAiQuietAutoPass =
+    (state.phase === 'attack' || state.phase === 'throwInAfterTake') &&
+    state.activeActorSeat !== 0 &&
+    state.table.length > 0 &&
+    !humanDeferredWaitingOnAi &&
+    getLegalAttackCards(state, state.activeActorSeat).length === 0;
 
   // AI turn timer
   useEffect(() => {
@@ -133,6 +244,12 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       (state.phase === 'defend' && state.defenderSeat !== 0);
 
     if (!isAiTurn) return;
+
+    const baseAiDelay = AI_MOVE_DELAY_MS[state.settings.aiSpeed];
+    const minVisibleFlightDelay = flightDurationMs > 0 ? flightDurationMs + 140 : 0;
+    const delay = isAiQuietAutoPass
+      ? QUIET_PASS_DELAY_MS
+      : Math.max(baseAiDelay, minVisibleFlightDelay);
 
     const timer = setTimeout(() => {
       onUpdateState((prev) => {
@@ -155,7 +272,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         }
         return prev;
       });
-    }, AI_DELAY_MS[state.settings.aiSpeed]);
+    }, delay);
 
     return () => clearTimeout(timer);
   }, [
@@ -164,8 +281,73 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     state.defenderSeat,
     state.table.length,
     state.passedSeats.length,
+    state.lastAction?.seq,
     state.settings.aiSpeed,
+    flightDurationMs,
+    isAiQuietAutoPass,
     onUpdateState,
+  ]);
+
+  // Smoothly sweep completed bout cards off the table toward Discard or Defender
+  const triggerBoutSweep = useCallback(() => {
+    if (isSweepingRef.current) return;
+    if (sweepTimerRef.current) {
+      clearTimeout(sweepTimerRef.current);
+      sweepTimerRef.current = null;
+    }
+
+    // Fastest animation speed = no animations at all
+    if (sweepDurationMs <= 0) {
+      boutSweepAnim.setValue(0);
+      onUpdateState((prev) => collectBout(prev));
+      return;
+    }
+
+    isSweepingRef.current = true;
+    Animated.timing(boutSweepAnim, {
+      toValue: 1,
+      duration: sweepDurationMs,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start(({ finished }) => {
+      boutSweepAnim.setValue(0);
+      isSweepingRef.current = false;
+      if (finished) {
+        onUpdateState((prev) => collectBout(prev));
+      }
+    });
+  }, [boutSweepAnim, sweepDurationMs, onUpdateState]);
+
+  useEffect(() => {
+    if (state.phase !== 'boutComplete') {
+      isSweepingRef.current = false;
+      boutSweepAnim.setValue(0);
+      if (sweepTimerRef.current) {
+        clearTimeout(sweepTimerRef.current);
+        sweepTimerRef.current = null;
+      }
+      return;
+    }
+
+    // Automatically sweep after a calm readable pause (user can also tap immediately)
+    const pauseMs = BOUT_PAUSE_MS[state.settings.aiSpeed];
+    sweepTimerRef.current = setTimeout(() => {
+      sweepTimerRef.current = null;
+      triggerBoutSweep();
+    }, pauseMs);
+
+    return () => {
+      if (sweepTimerRef.current) {
+        clearTimeout(sweepTimerRef.current);
+        sweepTimerRef.current = null;
+      }
+    };
+  }, [
+    state.phase,
+    state.boutNumber,
+    state.settings.aiSpeed,
+    boutSweepAnim,
+    triggerBoutSweep,
   ]);
 
   // Trigger success haptic on victory
@@ -174,6 +356,15 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       triggerSuccessHaptic();
     }
   }, [state.phase, state.loserSeat]);
+
+  const handleExecuteTransfer = useCallback(
+    (cardId: string) => {
+      triggerSelectionHaptic();
+      setTransferMode(false);
+      onUpdateState((prev) => transferAttack(prev, cardId));
+    },
+    [onUpdateState]
+  );
 
   const handleCardPress = useCallback(
     (card: Card) => {
@@ -184,6 +375,18 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       }
 
       if (isHumanDefending) {
+        const canTransferWithCard = legalTransferCards.some(
+          (c) => c.id === card.id
+        );
+
+        // When explicitly picking a card for Перевести, always transfer with the tapped card
+        if (transferMode) {
+          if (canTransferWithCard) {
+            handleExecuteTransfer(card.id);
+          }
+          return;
+        }
+
         const canBeatSelected =
           activeTargetIdx !== null &&
           canBeatCard(state.table[activeTargetIdx].attack, card, state.trumpSuit);
@@ -195,57 +398,54 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               canBeatCard(state.table[idx].attack, card, state.trumpSuit)
             ) ?? null;
 
-        const canTransferWithCard = legalTransferCards.some(
-          (c) => c.id === card.id
-        );
-
         if (beatableIdx !== null) {
           triggerLightHaptic();
           onUpdateState((prev) => playDefenseCard(prev, beatableIdx, card.id));
         } else if (canTransferWithCard) {
-          triggerSelectionHaptic();
-          onUpdateState((prev) => transferAttack(prev, card.id));
+          handleExecuteTransfer(card.id);
         }
       }
     },
     [
       isHumanAttacking,
       isHumanDefending,
+      transferMode,
       activeTargetIdx,
       state.table,
       state.trumpSuit,
       undefendedIndices,
       legalTransferCards,
+      handleExecuteTransfer,
       onUpdateState,
     ]
   );
 
   const handlePass = useCallback(() => {
     triggerLightHaptic();
-    onUpdateState((prev) => passThrowIn(prev, 0));
-  }, [onUpdateState]);
+    onUpdateState((prev) => passThrowIn(prev, 0, canDeferToOthers));
+  }, [canDeferToOthers, onUpdateState]);
 
   const handleTake = useCallback(() => {
     triggerLightHaptic();
+    setTransferMode(false);
     onUpdateState((prev) => declareTake(prev));
   }, [onUpdateState]);
 
-  const handleTransfer = useCallback(() => {
+  const handleTransferButtonPress = useCallback(() => {
     if (legalTransferCards.length === 0) return;
+    if (legalTransferCards.length === 1) {
+      handleExecuteTransfer(legalTransferCards[0].id);
+      return;
+    }
     triggerSelectionHaptic();
-    // Pick lowest-value transfer card (non-trump preferred)
-    const sorted = [...legalTransferCards].sort((a, b) => {
-      const aT = isTrumpCard(a, state.trumpSuit) ? 1 : 0;
-      const bT = isTrumpCard(b, state.trumpSuit) ? 1 : 0;
-      return aT - bT;
-    });
-    onUpdateState((prev) => transferAttack(prev, sorted[0].id));
-  }, [legalTransferCards, state.trumpSuit, onUpdateState]);
+    setTransferMode((prev) => !prev);
+  }, [legalTransferCards, handleExecuteTransfer]);
 
-  const handleCollectBout = useCallback(() => {
+  const handleTapCollectBout = useCallback(() => {
+    if (state.phase !== 'boutComplete') return;
     triggerLightHaptic();
-    onUpdateState((prev) => collectBout(prev));
-  }, [onUpdateState]);
+    triggerBoutSweep();
+  }, [state.phase, triggerBoutSweep]);
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<DurakSettings>) => {
@@ -255,62 +455,220 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     [onUpdateGlobalSettings, onUpdateState]
   );
 
-  // Status banner text
+  const handleFeltLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      setFeltSize((prev) =>
+        Math.abs(prev.width - width) > 2 || Math.abs(prev.height - height) > 2
+          ? { width, height }
+          : prev
+      );
+    }
+  }, []);
+
+  const isThreePlayer = state.playerCount === 3;
+  const isCenteredDeck = isThreePlayer || isFivePlayer;
+
+  // Compute bout sweep destination (Discard/Deck location vs Defender's seat)
+  const sweepDestination = useMemo(() => {
+    if (state.lastBoutResult === 'taken') {
+      return getSeatOriginOffset(
+        state.defenderSeat,
+        state.playerCount,
+        feltSize.width,
+        feltSize.height
+      );
+    }
+    return isCenteredDeck
+      ? {
+          x: 0,
+          y: -Math.round(feltSize.height * 0.36),
+          rotateDeg: -10,
+        }
+      : {
+          x: -Math.round(feltSize.width * 0.36),
+          y: -Math.round(feltSize.height * 0.34),
+          rotateDeg: -14,
+        };
+  }, [
+    state.lastBoutResult,
+    state.defenderSeat,
+    state.playerCount,
+    isCenteredDeck,
+    feltSize,
+  ]);
+
+  const sweepTranslateX = boutSweepAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, sweepDestination.x],
+  });
+  const sweepTranslateY = boutSweepAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, sweepDestination.y],
+  });
+  const sweepScale = boutSweepAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.45],
+  });
+  const sweepOpacity = boutSweepAnim.interpolate({
+    inputRange: [0, 0.75, 1],
+    outputRange: [1, 0.85, 0],
+  });
+
+  // Calm, informative status banner narration
   let statusText = '';
   let statusAccent = false;
+  const lastAction = state.lastAction ?? null;
+
   if (state.phase === 'boutComplete') {
     statusText =
       state.lastBoutResult === 'beaten'
         ? t.boutBeatenBanner
-        : t.boutTakenBanner(t.seatNames[state.defenderSeat]);
+        : t.boutTakenBanner(getDisplaySeatName(state.defenderSeat));
+    statusAccent = true;
+  } else if (isHumanDefending && transferMode) {
+    statusText = t.chooseTransferCard;
     statusAccent = true;
   } else if (isHumanAttacking) {
-    statusText =
-      state.table.length === 0
-        ? t.yourAttackLead
-        : state.phase === 'throwInAfterTake'
+    if (state.table.length === 0) {
+      statusText = t.yourAttackLead;
+    } else if (isHumanSecondChance) {
+      statusText =
+        state.phase === 'throwInAfterTake'
+          ? isTeams
+            ? t.secondChancePartnerTake
+            : t.secondChanceOthersTake
+          : isTeams
+            ? t.secondChancePartner
+            : t.secondChanceOthers;
+    } else {
+      statusText =
+        state.phase === 'throwInAfterTake'
           ? t.yourThrowInAfterTake
           : t.yourThrowIn;
+    }
     statusAccent = true;
   } else if (isHumanDefending) {
     statusText =
       undefendedIndices.length > 1 ? t.selectTargetHint : t.yourDefense;
     statusAccent = true;
   } else if (state.phase !== 'gameOver') {
-    const actor =
-      state.phase === 'defend' ? state.defenderSeat : state.activeActorSeat;
-    statusText = t.waitingFor(t.seatNames[actor]);
+    if (lastAction && lastAction.type === 'attack' && lastAction.card) {
+      statusText = t.actionAttack(
+        getDisplaySeatName(lastAction.seat),
+        formatCardLabel(lastAction.card)
+      );
+    } else if (lastAction && lastAction.type === 'throwIn' && lastAction.card) {
+      statusText = t.actionThrowIn(
+        getDisplaySeatName(lastAction.seat),
+        formatCardLabel(lastAction.card)
+      );
+    } else if (lastAction && lastAction.type === 'defend' && lastAction.card) {
+      statusText = t.actionDefend(
+        getDisplaySeatName(lastAction.seat),
+        formatCardLabel(lastAction.card)
+      );
+    } else if (lastAction && lastAction.type === 'transfer' && lastAction.card) {
+      statusText = t.actionTransfer(
+        getDisplaySeatName(lastAction.seat),
+        formatCardLabel(lastAction.card)
+      );
+      statusAccent = true;
+    } else if (lastAction && lastAction.type === 'take') {
+      statusText = t.actionTake(getDisplaySeatName(lastAction.seat));
+    } else if (lastAction && lastAction.type === 'pass' && lastAction.hadLegalCards) {
+      statusText = t.actionPass(getDisplaySeatName(lastAction.seat));
+    } else {
+      const actor =
+        state.phase === 'defend' ? state.defenderSeat : state.activeActorSeat;
+      statusText = t.waitingFor(getDisplaySeatName(actor));
+    }
   }
 
-  const getRoleBadge = (seat: Seat): string | null => {
+  const getRoleBadge = (
+    seat: Seat
+  ): {
+    text: string;
+    tone:
+      | 'attack'
+      | 'defend'
+      | 'transfer'
+      | 'pass'
+      | 'partnerYes'
+      | 'partnerHigh'
+      | 'partnerNone';
+  } | null => {
     if (state.hands[seat].length === 0 && state.deck.length === 0) {
-      return t.roleOut;
+      return { text: t.roleOut, tone: 'pass' };
+    }
+    // 2v2 Relaxed auto-bubble right beneath Partner's seat badge when it's your turn to throw in
+    if (seat === 2 && partnerSignal) {
+      if (partnerSignal.kind === 'willAdd') {
+        return {
+          text: `💬 ${t.partnerCanAdd(partnerSignal.legalCount)}`,
+          tone: 'partnerYes',
+        };
+      }
+      if (partnerSignal.kind === 'holdingHigh') {
+        return {
+          text: `💬 ${t.partnerOnlyHigh}`,
+          tone: 'partnerHigh',
+        };
+      }
+      return {
+        text: `💬 ${t.partnerNothing}`,
+        tone: 'partnerNone',
+      };
+    }
+    if (lastAction && lastAction.seat === seat) {
+      if (lastAction.type === 'transfer') {
+        return { text: t.seatActionTransfer, tone: 'transfer' };
+      }
+      if (lastAction.type === 'take') {
+        return { text: t.seatActionTake, tone: 'defend' };
+      }
+      if (
+        lastAction.type === 'pass' &&
+        (lastAction.hadLegalCards || isHumanSecondChance)
+      ) {
+        return { text: t.seatActionPass, tone: 'pass' };
+      }
     }
     if (seat === state.defenderSeat) {
-      return state.defenderTaking ? t.roleTaking : t.roleDefend;
+      return {
+        text: state.defenderTaking ? t.roleTaking : t.roleDefend,
+        tone: 'defend',
+      };
     }
     if (seat === state.attackerSeat) {
-      return t.roleAttack;
+      return { text: t.roleAttack, tone: 'attack' };
     }
     if (
       (state.phase === 'attack' || state.phase === 'throwInAfterTake') &&
-      state.activeActorSeat === seat
+      state.activeActorSeat === seat &&
+      !isAiQuietAutoPass
     ) {
-      return t.roleThrowIn;
+      return { text: t.roleThrowIn, tone: 'attack' };
     }
     return null;
   };
 
-  const isTeams = state.gameFormat === 'teams2v2';
-  const isFivePlayer = state.seats.includes(4);
-
   const renderOpponent = (seat: Seat, side: 'top' | 'left' | 'right') => {
     if (!state.seats.includes(seat)) return null;
     const count = state.hands[seat].length;
-    const isActive =
+    const isThinkingNow =
       (state.phase === 'defend' && state.defenderSeat === seat) ||
       ((state.phase === 'attack' || state.phase === 'throwInAfterTake') &&
-        state.activeActorSeat === seat);
+        state.activeActorSeat === seat &&
+        !isAiQuietAutoPass);
+    const justPlayedCard =
+      lastAction !== null &&
+      lastAction.seat === seat &&
+      (lastAction.type === 'attack' ||
+        lastAction.type === 'throwIn' ||
+        lastAction.type === 'defend' ||
+        lastAction.type === 'transfer');
+    const isHighlightedSeat = isThinkingNow || justPlayedCard;
     const role = getRoleBadge(seat);
     const isSide = side !== 'top';
     const isPartner = isTeams && seat === 2;
@@ -326,7 +684,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         <View
           style={[
             styles.seatBadge,
-            isActive && styles.seatBadgeActive,
+            isHighlightedSeat && styles.seatBadgeActive,
             isPartner && styles.seatBadgePartner,
           ]}
         >
@@ -343,16 +701,34 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
           </Text>
           {count > 0 && <Text style={styles.seatCount}>({count})</Text>}
         </View>
-        {role && (
-          <View
-            style={[
-              styles.roleChip,
-              seat === state.defenderSeat && styles.roleChipDefend,
-            ]}
-          >
-            <Text style={styles.roleChipText}>{role}</Text>
-          </View>
-        )}
+        <View style={styles.roleChipSlot}>
+          {role && (
+            <View
+              style={[
+                styles.roleChip,
+                role.tone === 'defend' && styles.roleChipDefend,
+                role.tone === 'transfer' && styles.roleChipTransfer,
+                role.tone === 'pass' && styles.roleChipPass,
+                role.tone === 'partnerYes' && styles.roleChipPartnerYes,
+                role.tone === 'partnerHigh' && styles.roleChipPartnerHigh,
+                role.tone === 'partnerNone' && styles.roleChipPass,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.roleChipText,
+                  role.tone === 'transfer' && styles.roleChipTextTransfer,
+                  (role.tone === 'pass' || role.tone === 'partnerNone') &&
+                    styles.roleChipTextPass,
+                  role.tone === 'partnerYes' && styles.roleChipTextPartnerYes,
+                ]}
+                numberOfLines={1}
+              >
+                {role.text}
+              </Text>
+            </View>
+          )}
+        </View>
         {count > 0 && (
           <View style={[styles.miniFan, isSide && styles.miniFanVertical]}>
             {Array.from({ length: visibleBacks }).map((_, idx) => (
@@ -385,8 +761,11 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   );
   const pairCardH = Math.round(pairCardW * 1.42);
 
-  // Hand sizing for human player (gracefully scales overlap for large Durak hands!)
-  const humanHand = state.hands[0];
+  // Human hand always sorted with trumps on the left
+  const humanHand = useMemo(
+    () => sortDurakHand(state.hands[0], state.trumpSuit),
+    [state.hands, state.trumpSuit]
+  );
   const handCardW = isCompactLandscape
     ? Math.max(46, Math.round(layout.handCardWidth * 0.94))
     : layout.handCardWidth;
@@ -404,8 +783,71 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     return clampedStep - handCardW;
   }, [humanHand.length, usableHandW, handCardW]);
 
-  const deckCardW = isCompactLandscape ? 38 : 48;
+  const deckCardW = isCompactLandscape ? 34 : isCenteredDeck ? 36 : 46;
   const deckCardH = Math.round(deckCardW * 1.42);
+  const deckStackW = Math.round(deckCardW + deckCardH * 0.56);
+  const deckStackH = deckCardH + 2;
+
+  const renderDeckWidget = () => (
+    <View style={[styles.deckWidget, isCenteredDeck && styles.deckWidgetCentered]}>
+      {state.deck.length > 0 && state.trumpCard ? (
+        <View style={[styles.deckStackWrap, { width: deckStackW, height: deckStackH }]}>
+          {/* Sideways face-up trump card peeking out */}
+          <View
+            style={[
+              styles.trumpPeekWrap,
+              {
+                left: Math.round(deckCardW * 0.42),
+                top: Math.round((deckCardH - deckCardW) * 0.5),
+              },
+            ]}
+          >
+            <View style={{ transform: [{ rotate: '90deg' }] }}>
+              <PlayingCard
+                card={state.trumpCard}
+                language={lang}
+                faceStyle={faceStyle}
+                width={deckCardW}
+                height={deckCardH}
+                isTrump
+                hideTrumpBadges
+              />
+            </View>
+          </View>
+          {/* Face-down deck stack on top */}
+          {state.deck.length > 1 && (
+            <CardBack
+              width={deckCardW}
+              height={deckCardH}
+              backStyle={backStyle}
+            />
+          )}
+          <View style={styles.deckCountBadge}>
+            <Text style={styles.deckCountText}>{state.deck.length}</Text>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.emptyDeckBadge}>
+          <Text
+            style={[
+              styles.emptyDeckSuit,
+              { color: isRedSuit(state.trumpSuit) ? '#FF7D85' : PALETTE.textPrimary },
+            ]}
+          >
+            {SUIT_GLYPH[state.trumpSuit]}
+          </Text>
+          <Text style={styles.emptyDeckSub}>
+            {SUIT_NAMES[lang][state.trumpSuit].split(' ')[0]}
+          </Text>
+        </View>
+      )}
+      {state.discardPile.length > 0 && (
+        <Text style={styles.discardCountText}>
+          {t.discardLabel(state.discardPile.length)}
+        </Text>
+      )}
+    </View>
+  );
 
   const isDrawGame =
     state.phase === 'gameOver' &&
@@ -414,6 +856,8 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     state.phase === 'gameOver' &&
     !isDrawGame &&
     (isTeams ? state.loserTeam === 'B' : state.loserSeat !== 0);
+
+  const latestCardId = lastAction?.card?.id ?? null;
 
   return (
     <SafeAreaView
@@ -446,7 +890,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             </Text>
             <Text style={styles.hudSep}>·</Text>
             <Text style={styles.hudScoreText}>
-              🏆 {state.sessionWins}:{state.sessionLosses}
+              {!isTeams && state.playerCount >= 3
+                ? `🃏 ${state.sessionDurakCounts?.[0] ?? state.sessionLosses}`
+                : `🏆 ${state.sessionWins}:${state.sessionLosses}`}
             </Text>
           </View>
 
@@ -457,87 +903,67 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
 
         {/* Main Felt Table */}
         <View style={styles.feltOuter}>
-          <View style={[styles.felt, isCompactLandscape && styles.feltCompact]}>
-            {/* Classic Draw Deck + Face-Up Sideways Trump Card */}
-            <View style={styles.deckCorner}>
-              {state.deck.length > 0 && state.trumpCard ? (
-                <View style={styles.deckStackWrap}>
-                  {/* Sideways face-up trump card peeking out */}
-                  <View
-                    style={[
-                      styles.trumpPeekWrap,
-                      {
-                        left: Math.round(deckCardW * 0.42),
-                        top: Math.round((deckCardH - deckCardW) * 0.5),
-                      },
-                    ]}
-                  >
-                    <View style={{ transform: [{ rotate: '90deg' }] }}>
-                      <PlayingCard
-                        card={state.trumpCard}
-                        language={lang}
-                        faceStyle={faceStyle}
-                        width={deckCardW}
-                        height={deckCardH}
-                        isTrump
-                        hideTrumpBadges
-                      />
-                    </View>
-                  </View>
-                  {/* Face-down deck stack on top */}
-                  {state.deck.length > 1 && (
-                    <CardBack
-                      width={deckCardW}
-                      height={deckCardH}
-                      backStyle={backStyle}
-                    />
-                  )}
-                  <View style={styles.deckCountBadge}>
-                    <Text style={styles.deckCountText}>{state.deck.length}</Text>
-                  </View>
-                </View>
-              ) : (
-                <View style={styles.emptyDeckBadge}>
-                  <Text
-                    style={[
-                      styles.emptyDeckSuit,
-                      { color: isRedSuit(state.trumpSuit) ? '#FF7D85' : PALETTE.textPrimary },
-                    ]}
-                  >
-                    {SUIT_GLYPH[state.trumpSuit]}
-                  </Text>
-                  <Text style={styles.emptyDeckSub}>
-                    {SUIT_NAMES[lang][state.trumpSuit].split(' ')[0]}
-                  </Text>
-                </View>
-              )}
-              {state.discardPile.length > 0 && (
-                <Text style={styles.discardCountText}>
-                  {t.discardLabel(state.discardPile.length)}
-                </Text>
-              )}
-            </View>
+          <View
+            onLayout={handleFeltLayout}
+            style={[styles.felt, isCompactLandscape && styles.feltCompact]}
+          >
+            {/* Subtle inner oval ring framing players around the card table */}
+            <View style={styles.tableInnerRing} pointerEvents="none" />
 
-            {/* Top Opponent(s): Seat 2 (in 2P/4P/2v2), or Seats 2 & 4 side-by-side (in 5P) */}
-            <View style={[styles.topSeatSlot, isFivePlayer && styles.topSeatSlotFive]}>
-              {renderOpponent(2, 'top')}
-              {isFivePlayer && renderOpponent(4, 'top')}
-            </View>
+            {/* Top-left Deck corner only for 2P / 4P / 2v2 (3P & 5P center the deck between the two top seats) */}
+            {!isCenteredDeck && (
+              <View style={styles.deckCorner}>{renderDeckWidget()}</View>
+            )}
 
-            {/* Middle Row: West (1) · Battle Arena · East (3) */}
+            {/* Top Row:
+                - 2P / 4P / 2v2: Seat 2 centered
+                - 3P: Seat 1 (Top-Left) · Deck (Top-Center) · Seat 3 (Top-Right) — triangle!
+                - 5P: Seat 2 (Top-Left) · Deck (Top-Center) · Seat 4 (Top-Right) — pentagon! */}
+            {isCenteredDeck ? (
+              <View style={styles.topSeatRowSpread}>
+                <View style={styles.topCornerSeatLeft}>
+                  {renderOpponent(isThreePlayer ? 1 : 2, 'top')}
+                </View>
+                <View style={styles.topCenterDeckSlot}>{renderDeckWidget()}</View>
+                <View style={styles.topCornerSeatRight}>
+                  {renderOpponent(isThreePlayer ? 3 : 4, 'top')}
+                </View>
+              </View>
+            ) : (
+              <View style={styles.topSeatSlot}>{renderOpponent(2, 'top')}</View>
+            )}
+
+            {/* Middle Row: West (1) · Battle Arena · East (3) (empty side slots in 2P/3P give battle arena full width) */}
             <View style={styles.middleRow}>
-              <View style={styles.sideSlot}>{renderOpponent(1, 'left')}</View>
+              {!isThreePlayer && state.seats.includes(1) && (
+                <View style={[styles.sideSlot, isFivePlayer && styles.sideSlotFive]}>
+                  {renderOpponent(1, 'left')}
+                </View>
+              )}
 
               <View style={styles.battleArena}>
-                <View style={styles.pairsGrid}>
+                <Animated.View
+                  style={[
+                    styles.pairsGrid,
+                    {
+                      opacity: sweepOpacity,
+                      transform: [
+                        { translateX: sweepTranslateX },
+                        { translateY: sweepTranslateY },
+                        { scale: sweepScale },
+                      ],
+                    },
+                  ]}
+                >
                   {state.table.map((pair, idx) => {
                     const isSelectable =
-                      isHumanDefending && pair.defense === null;
+                      isHumanDefending && !transferMode && pair.defense === null;
                     const isSelectedTarget =
                       isSelectable && activeTargetIdx === idx;
+                    const defenderSeat = pair.defendedBy ?? state.defenderSeat;
                     return (
                       <Pressable
-                        key={`${pair.attack.id}_${idx}`}
+                        key={pair.attack.id}
                         disabled={!isSelectable}
                         onPress={() => {
                           triggerSelectionHaptic();
@@ -551,38 +977,99 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                           },
                         ]}
                       >
-                        <PlayingCard
-                          card={pair.attack}
-                          language={lang}
-                          faceStyle={faceStyle}
-                          width={pairCardW}
-                          height={pairCardH}
-                          isTrump={isTrumpCard(pair.attack, state.trumpSuit)}
-                          highlighted={isSelectedTarget}
-                        />
+                        <AnimatedTableCard
+                          key={`atk_${pair.attack.id}`}
+                          fromSeat={pair.attackedBy}
+                          playerCount={state.playerCount}
+                          feltWidth={feltSize.width}
+                          feltHeight={feltSize.height}
+                          durationMs={flightDurationMs}
+                          skipAnimation={
+                            animationsDisabled ||
+                            initialTableIdsRef.current.has(pair.attack.id)
+                          }
+                          isLatest={
+                            latestCardId === pair.attack.id && pair.defense === null
+                          }
+                        >
+                          <PlayingCard
+                            card={pair.attack}
+                            language={lang}
+                            faceStyle={faceStyle}
+                            width={pairCardW}
+                            height={pairCardH}
+                            isTrump={isTrumpCard(pair.attack, state.trumpSuit)}
+                            highlighted={isSelectedTarget}
+                          />
+                        </AnimatedTableCard>
                         {pair.defense && (
-                          <View style={styles.defenseOverlay}>
-                            <PlayingCard
-                              card={pair.defense}
-                              language={lang}
-                              faceStyle={faceStyle}
-                              width={pairCardW}
-                              height={pairCardH}
-                              isTrump={isTrumpCard(pair.defense, state.trumpSuit)}
-                            />
+                          <View style={styles.defenseOverlay} pointerEvents="none">
+                            <AnimatedTableCard
+                              key={`def_${pair.defense.id}`}
+                              fromSeat={defenderSeat}
+                              playerCount={state.playerCount}
+                              feltWidth={feltSize.width}
+                              feltHeight={feltSize.height}
+                              durationMs={flightDurationMs}
+                              landedRotateDeg={4}
+                              skipAnimation={
+                                animationsDisabled ||
+                                initialTableIdsRef.current.has(pair.defense.id)
+                              }
+                              isLatest={latestCardId === pair.defense.id}
+                            >
+                              <PlayingCard
+                                card={pair.defense}
+                                language={lang}
+                                faceStyle={faceStyle}
+                                width={pairCardW}
+                                height={pairCardH}
+                                isTrump={isTrumpCard(pair.defense, state.trumpSuit)}
+                              />
+                            </AnimatedTableCard>
                           </View>
                         )}
                       </Pressable>
                     );
                   })}
-                </View>
+                </Animated.View>
               </View>
 
-              <View style={styles.sideSlot}>{renderOpponent(3, 'right')}</View>
+              {!isThreePlayer && state.seats.includes(3) && (
+                <View style={[styles.sideSlot, isFivePlayer && styles.sideSlotFive]}>
+                  {renderOpponent(3, 'right')}
+                </View>
+              )}
             </View>
 
-            {/* Status Pill & Action Buttons */}
+            {/* Status Pill, Transfer Card Chooser & Action Buttons */}
             <View style={styles.bottomControls}>
+              {/* Inline card picker when transferring with multiple matching cards */}
+              {isHumanDefending && transferMode && legalTransferCards.length > 1 && (
+                <View style={styles.transferPickerTray}>
+                  {legalTransferCards.map((card) => (
+                    <Pressable
+                      key={card.id}
+                      onPress={() => handleExecuteTransfer(card.id)}
+                      style={({ pressed }) => [
+                        styles.transferCardItem,
+                        pressed && { transform: [{ scale: 0.95 }] },
+                      ]}
+                    >
+                      <PlayingCard
+                        card={card}
+                        language={lang}
+                        faceStyle={faceStyle}
+                        width={isCompactLandscape ? 42 : 48}
+                        height={isCompactLandscape ? 60 : 68}
+                        isTrump={isTrumpCard(card, state.trumpSuit)}
+                        highlighted
+                      />
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+
               {statusText !== '' && (
                 <View
                   style={[
@@ -595,6 +1082,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                       styles.statusText,
                       statusAccent && styles.statusTextAccent,
                     ]}
+                    numberOfLines={1}
                   >
                     {statusText}
                   </Text>
@@ -611,9 +1099,13 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                     ]}
                   >
                     <Text style={styles.goldActionText}>
-                      {state.phase === 'throwInAfterTake'
-                        ? t.btnLetTake
-                        : t.btnBito}
+                      {canDeferToOthers
+                        ? isTeams
+                          ? t.btnPassToPartner
+                          : t.btnPassOthers
+                        : state.phase === 'throwInAfterTake'
+                          ? t.btnLetTake
+                          : t.btnBito}
                     </Text>
                   </Pressable>
                 )}
@@ -632,14 +1124,20 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
 
                     {legalTransferCards.length > 0 && (
                       <Pressable
-                        onPress={handleTransfer}
+                        onPress={handleTransferButtonPress}
                         style={({ pressed }) => [
-                          styles.goldActionBtn,
+                          transferMode ? styles.cancelActionBtn : styles.goldActionBtn,
                           pressed && { opacity: 0.86 },
                         ]}
                       >
-                        <Text style={styles.goldActionText}>
-                          ⇄ {t.btnTransfer}
+                        <Text
+                          style={
+                            transferMode
+                              ? styles.cancelActionText
+                              : styles.goldActionText
+                          }
+                        >
+                          {transferMode ? `✕ ${t.btnCancel}` : `⇄ ${t.btnTransfer}`}
                         </Text>
                       </Pressable>
                     )}
@@ -648,10 +1146,10 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               </View>
             </View>
 
-            {/* Tap-anywhere overlay when bout is complete */}
+            {/* Tap-anywhere overlay when bout is complete (lets player skip auto-pause) */}
             {state.phase === 'boutComplete' && (
               <Pressable
-                onPress={handleCollectBout}
+                onPress={handleTapCollectBout}
                 style={styles.tapAnywhereOverlay}
               />
             )}
@@ -684,6 +1182,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                     height={handCardH}
                     isTrump={isTrumpCard(card, state.trumpSuit)}
                     playable={playable}
+                    highlighted={transferMode && playable}
                     dimmed={dimmed}
                     onPress={() => handleCardPress(card)}
                   />
@@ -737,13 +1236,103 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
 
             <View style={styles.gameOverDivider} />
 
-            <View style={styles.gameOverStatsRow}>
-              <Text style={styles.gameOverMeta}>{t.sessionScoreLabel}</Text>
-              <Text style={styles.gameOverNums}>
-                {state.sessionWins} / {state.sessionLosses} / {state.sessionDraws}
-              </Text>
-            </View>
-            <Text style={styles.gameOverBouts}>{t.boutsPlayed(state.boutNumber)}</Text>
+            {!isTeams ? (
+              <View style={styles.durakBoard}>
+                <View style={styles.durakBoardHeader}>
+                  <Text style={styles.durakBoardHeaderText}>
+                    {t.durakBoardTitle}
+                  </Text>
+                  <Text style={styles.durakBoardColLabel}>
+                    {t.durakBoardCountCol}
+                  </Text>
+                </View>
+                {[...state.seats]
+                  .map((seat) => ({
+                    seat,
+                    count:
+                      state.sessionDurakCounts?.[seat] ??
+                      (seat === 0 ? state.sessionLosses : 0),
+                  }))
+                  .sort((a, b) => {
+                    if (b.count !== a.count) return b.count - a.count;
+                    if (a.seat === state.loserSeat) return -1;
+                    if (b.seat === state.loserSeat) return 1;
+                    return state.seats.indexOf(a.seat) - state.seats.indexOf(b.seat);
+                  })
+                  .map((entry, idx) => {
+                    const isTopDurak = idx === 0 && entry.count > 0;
+                    const isThisGameLoser = entry.seat === state.loserSeat;
+                    const isHuman = entry.seat === 0;
+                    return (
+                      <View
+                        key={entry.seat}
+                        style={[
+                          styles.durakBoardRow,
+                          isHuman && styles.durakBoardRowHuman,
+                          isThisGameLoser && styles.durakBoardRowLoser,
+                        ]}
+                      >
+                        <Text style={styles.durakBoardRank}>
+                          {isTopDurak ? '🃏' : `${idx + 1}.`}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.durakBoardName,
+                            isHuman && styles.durakBoardNameHuman,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {t.seatNames[entry.seat]}
+                        </Text>
+                        {isThisGameLoser && (
+                          <View style={styles.durakDeltaPill}>
+                            <Text style={styles.durakDeltaText}>+1</Text>
+                          </View>
+                        )}
+                        <View
+                          style={[
+                            styles.durakCountPill,
+                            entry.count > 0
+                              ? styles.durakCountPillRed
+                              : styles.durakCountPillZero,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.durakCountText,
+                              entry.count > 0
+                                ? styles.durakCountTextRed
+                                : styles.durakCountTextZero,
+                            ]}
+                          >
+                            {entry.count}
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                <Text style={styles.gameOverBouts}>
+                  {t.durakBoardGamesPlayed(
+                    state.sessionWins + state.sessionLosses + state.sessionDraws
+                  )}
+                  {state.sessionDraws > 0
+                    ? ` · ${t.durakBoardDraws(state.sessionDraws)}`
+                    : ''}
+                  {' · '}
+                  {t.boutsPlayed(state.boutNumber)}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <View style={styles.gameOverStatsRow}>
+                  <Text style={styles.gameOverMeta}>{t.sessionScoreLabel}</Text>
+                  <Text style={styles.gameOverNums}>
+                    {state.sessionWins} / {state.sessionLosses} / {state.sessionDraws}
+                  </Text>
+                </View>
+                <Text style={styles.gameOverBouts}>{t.boutsPlayed(state.boutNumber)}</Text>
+              </>
+            )}
 
             <View style={styles.gameOverBtns}>
               <Pressable onPress={onBackToMenu} style={styles.secondaryModalBtn}>
@@ -955,6 +1544,11 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '800',
   },
+  roleChipSlot: {
+    minHeight: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   roleChip: {
     backgroundColor: 'rgba(229, 185, 78, 0.22)',
     borderRadius: 7,
@@ -964,9 +1558,36 @@ const styles = StyleSheet.create({
   roleChipDefend: {
     backgroundColor: 'rgba(217, 67, 79, 0.28)',
   },
+  roleChipTransfer: {
+    backgroundColor: PALETTE.gold,
+  },
+  roleChipPass: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  roleChipPartnerYes: {
+    backgroundColor: 'rgba(42, 168, 108, 0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(105, 224, 156, 0.55)',
+  },
+  roleChipPartnerHigh: {
+    backgroundColor: 'rgba(229, 185, 78, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 78, 0.45)',
+  },
   roleChipText: {
     color: PALETTE.goldSoft,
     fontSize: 9.5,
+    fontWeight: '800',
+  },
+  roleChipTextTransfer: {
+    color: '#191204',
+    fontWeight: '900',
+  },
+  roleChipTextPass: {
+    color: PALETTE.textSecondary,
+  },
+  roleChipTextPartnerYes: {
+    color: '#9BF2BF',
     fontWeight: '800',
   },
   miniFan: {
@@ -1004,6 +1625,26 @@ const styles = StyleSheet.create({
     gap: 6,
     zIndex: 10,
   },
+  transferPickerTray: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(5, 22, 16, 0.92)',
+    borderWidth: 1.5,
+    borderColor: PALETTE.gold,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  transferCardItem: {
+    borderRadius: 8,
+  },
   statusPill: {
     backgroundColor: PALETTE.surfaceDark,
     borderWidth: 1,
@@ -1011,6 +1652,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 5,
+    maxWidth: '94%',
   },
   statusPillAccent: {
     borderColor: PALETTE.gold,
@@ -1043,6 +1685,19 @@ const styles = StyleSheet.create({
     color: '#191204',
     fontSize: 13.5,
     fontWeight: '900',
+  },
+  cancelActionBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1.5,
+    borderColor: PALETTE.goldSoft,
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  cancelActionText: {
+    color: PALETTE.goldSoft,
+    fontSize: 13.5,
+    fontWeight: '800',
   },
   dangerActionBtn: {
     backgroundColor: 'rgba(224, 72, 72, 0.24)',
@@ -1185,11 +1840,141 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 3.5,
   },
-  topSeatSlotFive: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+  tableInnerRing: {
+    position: 'absolute',
+    top: 38,
+    bottom: 38,
+    left: 24,
+    right: 24,
+    borderRadius: 120,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 78, 0.14)',
+  },
+  deckWidget: {
     alignItems: 'flex-start',
-    gap: 18,
-    paddingLeft: 56,
+  },
+  deckWidgetCentered: {
+    alignItems: 'center',
+  },
+  topSeatRowSpread: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 4,
+    minHeight: 68,
+    zIndex: 8,
+  },
+  topCornerSeatLeft: {
+    flex: 1,
+    alignItems: 'flex-start',
+    paddingLeft: 4,
+  },
+  topCenterDeckSlot: {
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingHorizontal: 4,
+    paddingTop: 2,
+  },
+  topCornerSeatRight: {
+    flex: 1,
+    alignItems: 'flex-end',
+    paddingRight: 4,
+  },
+  sideSlotFive: {
+    marginTop: 28,
+  },
+  durakBoard: {
+    width: '100%',
+    gap: 5,
+  },
+  durakBoardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+    marginBottom: 2,
+  },
+  durakBoardHeaderText: {
+    color: PALETTE.goldSoft,
+    fontSize: 11.5,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  durakBoardColLabel: {
+    color: PALETTE.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  durakBoardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  durakBoardRowHuman: {
+    borderColor: 'rgba(229, 185, 78, 0.48)',
+    backgroundColor: 'rgba(229, 185, 78, 0.09)',
+  },
+  durakBoardRowLoser: {
+    borderColor: 'rgba(224, 72, 72, 0.5)',
+    backgroundColor: 'rgba(224, 72, 72, 0.12)',
+  },
+  durakBoardRank: {
+    width: 22,
+    textAlign: 'center',
+    color: PALETTE.textMuted,
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  durakBoardName: {
+    flex: 1,
+    color: PALETTE.textPrimary,
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  durakBoardNameHuman: {
+    color: PALETTE.goldSoft,
+    fontWeight: '900',
+  },
+  durakDeltaPill: {
+    backgroundColor: 'rgba(224, 72, 72, 0.3)',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  durakDeltaText: {
+    color: '#FFB4B4',
+    fontSize: 10.5,
+    fontWeight: '900',
+  },
+  durakCountPill: {
+    minWidth: 30,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    alignItems: 'center',
+  },
+  durakCountPillRed: {
+    backgroundColor: 'rgba(224, 72, 72, 0.24)',
+  },
+  durakCountPillZero: {
+    backgroundColor: 'rgba(42, 168, 108, 0.2)',
+  },
+  durakCountText: {
+    fontSize: 13.5,
+    fontWeight: '900',
+  },
+  durakCountTextRed: {
+    color: '#FF9A9A',
+  },
+  durakCountTextZero: {
+    color: '#69E09C',
   },
 });

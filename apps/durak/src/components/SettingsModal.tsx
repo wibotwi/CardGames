@@ -8,12 +8,12 @@ import {
   View,
 } from 'react-native';
 import {
-  AiDifficulty,
   AiSpeed,
   createCard,
   Language,
 } from '@card-games/core';
 import {
+  ANIMATION_SPEED_STRINGS,
   CARD_STYLE_STRINGS,
   CardBack,
   CardBackPickerModal,
@@ -21,13 +21,7 @@ import {
   PALETTE,
   PlayingCard,
 } from '@card-games/ui';
-import {
-  DurakDeckSize,
-  DurakGameFormat,
-  DurakMode,
-  DurakSettings,
-  ThrowInScope,
-} from '../game/types';
+import { DurakAnimationSpeed, DurakSettings } from '../game/types';
 import { DURAK_TRANSLATIONS } from '../i18n/translations';
 
 interface SettingsModalProps {
@@ -50,19 +44,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const t = DURAK_TRANSLATIONS[settings.language];
   const cardText = CARD_STYLE_STRINGS[settings.language];
+  const animText = ANIMATION_SPEED_STRINGS[settings.language];
 
-  const formats: DurakGameFormat[] = ['freeForAll', 'teams2v2'];
-  const modes: DurakMode[] = ['podkidnoy', 'perevodnoy'];
-  const decks: DurakDeckSize[] = [24, 36, 52];
-  const scopes: { key: ThrowInScope; label: string }[] = [
-    { key: 'neighbors', label: t.settingThrowInNeighbors },
-    { key: 'all', label: t.settingThrowInAll },
+  const animationSpeeds: { key: DurakAnimationSpeed; label: string }[] = [
+    { key: 'slow', label: animText.options.slow },
+    { key: 'normal', label: animText.options.normal },
+    { key: 'fast', label: animText.options.fast },
+    { key: 'fastest', label: animText.options.fastest },
   ];
-  const difficulties: AiDifficulty[] = ['easy', 'medium', 'hard'];
   const speeds: { key: AiSpeed; label: string }[] = [
-    { key: 'fast', label: t.speedFast },
-    { key: 'normal', label: t.speedNormal },
     { key: 'relaxed', label: t.speedRelaxed },
+    { key: 'normal', label: t.speedNormal },
+    { key: 'fast', label: t.speedFast },
   ];
   const languages: { key: Language; label: string }[] = [
     { key: 'ru', label: 'Русский' },
@@ -122,132 +115,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <Text style={styles.chevron}>›</Text>
             </Pressable>
 
-            {/* Rules */}
-            <Text style={styles.sectionHeader}>{t.settingsSectionRules}</Text>
-
-            <Text style={styles.label}>{t.settingFormat}</Text>
-            <View style={styles.segmented}>
-              {formats.map((fmt) => {
-                const active = settings.gameFormat === fmt;
-                return (
-                  <Pressable
-                    key={fmt}
-                    onPress={() => onUpdate({ gameFormat: fmt })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text
-                      style={[styles.segmentText, active && styles.segmentTextActive]}
-                      numberOfLines={1}
-                    >
-                      {t.formatLabels[fmt]}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.label}>{t.settingMode}</Text>
-            <View style={styles.segmented}>
-              {modes.map((m) => {
-                const active = settings.mode === m;
-                return (
-                  <Pressable
-                    key={m}
-                    onPress={() => onUpdate({ mode: m })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {t.modeLabels[m]}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.label}>{t.settingFirstBoutLimit}</Text>
-            <View style={styles.segmented}>
-              {[
-                { key: true, label: t.fiveCardsLabel },
-                { key: false, label: t.sixCardsLabel },
-              ].map((opt) => {
-                const active = settings.firstBoutLimitFive === opt.key;
-                return (
-                  <Pressable
-                    key={String(opt.key)}
-                    onPress={() => onUpdate({ firstBoutLimitFive: opt.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={styles.helperText}>{t.settingFirstBoutLimitDesc}</Text>
-
-            <Text style={styles.label}>{t.settingDeckSize}</Text>
-            <View style={styles.segmented}>
-              {decks.map((d) => {
-                const active = settings.deckSize === d;
-                return (
-                  <Pressable
-                    key={d}
-                    onPress={() => onUpdate({ deckSize: d })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {t.cardsCount(d)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={styles.helperText}>{t.settingNewGameNote}</Text>
-
-            <Text style={styles.label}>{t.settingThrowInScope}</Text>
-            <View style={styles.segmented}>
-              {scopes.map((sc) => {
-                const active = settings.throwInScope === sc.key;
-                return (
-                  <Pressable
-                    key={sc.key}
-                    onPress={() => onUpdate({ throwInScope: sc.key })}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {sc.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* AI & Language */}
+            {/* Speed & Language */}
             <Text style={styles.sectionHeader}>{t.settingsSectionGameplay}</Text>
 
-            <Text style={styles.label}>{t.settingAiDifficulty}</Text>
+            <Text style={styles.label}>{animText.label}</Text>
             <View style={styles.segmented}>
-              {difficulties.map((diff) => {
-                const active = settings.aiDifficulty === diff;
+              {animationSpeeds.map((sp) => {
+                const active = settings.animationSpeed === sp.key;
                 return (
                   <Pressable
-                    key={diff}
-                    onPress={() =>
-                      onUpdate({
-                        aiDifficulty: diff,
-                        aiSeatDifficulties: { 1: diff, 2: diff, 3: diff, 4: diff },
-                      })
-                    }
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                    key={sp.key}
+                    onPress={() => onUpdate({ animationSpeed: sp.key })}
+                    style={[styles.segmentBtn, styles.segmentBtnCompact, active && styles.segmentBtnActive]}
                   >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {t.aiDifficultyLabels[diff]}
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        styles.segmentTextCompact,
+                        active && styles.segmentTextActive,
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      {sp.label}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
+            <Text style={styles.helperText}>{animText.hint}</Text>
 
             <Text style={styles.label}>{t.settingAiSpeed}</Text>
             <View style={styles.segmented}>
@@ -427,6 +323,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     alignItems: 'center',
   },
+  segmentBtnCompact: {
+    paddingHorizontal: 3,
+  },
   segmentBtnActive: {
     backgroundColor: PALETTE.gold,
     borderColor: PALETTE.gold,
@@ -435,6 +334,9 @@ const styles = StyleSheet.create({
     color: PALETTE.textSecondary,
     fontSize: 12,
     fontWeight: '700',
+  },
+  segmentTextCompact: {
+    fontSize: 11,
   },
   segmentTextActive: {
     color: '#191204',

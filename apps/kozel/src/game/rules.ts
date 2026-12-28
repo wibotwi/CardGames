@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     3: 'medium',
   },
   aiSpeed: 'normal',
+  animationSpeed: 'normal',
   cardFaceStyle: 'classic',
   cardBackStyle: 'crimson',
   language: 'ru',

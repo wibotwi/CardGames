@@ -4,6 +4,7 @@ import {
   DurakGameFormat,
   DurakMode,
   DurakPlayerCount,
+  Seat,
 } from '../game/types';
 
 const STATS_KEY = 'durak:stats_history:v1';
@@ -19,6 +20,7 @@ export interface DurakFinishedGame {
   deckSize: DurakDeckSize;
   playerCount: DurakPlayerCount;
   boutsPlayed: number;
+  loserSeat?: Seat | null;
 }
 
 export interface DurakLifetimeStats {

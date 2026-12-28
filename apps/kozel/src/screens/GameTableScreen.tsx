@@ -1,6 +1,8 @@
 import * as Haptics from 'expo-haptics';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Platform,
   Pressable,
   StyleSheet,
@@ -8,6 +10,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  AnimatedTableCard,
+  CARD_FLIGHT_MS,
+  getSeatOriginOffset,
+  TABLE_SWEEP_MS,
+} from '@card-games/ui';
 import { CardBack, PlayingCard } from '../components/PlayingCard';
 import { RoundSummaryModal } from '../components/RoundSummaryModal';
 import { ScoreboardBar } from '../components/ScoreboardBar';
@@ -295,9 +303,62 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     onUpdateState,
   ]);
 
+  const animationSpeed = state.settings.animationSpeed ?? 'normal';
+  const animationsDisabled = animationSpeed === 'fastest';
+  const flightDurationMs = CARD_FLIGHT_MS[animationSpeed];
+  const sweepDurationMs = TABLE_SWEEP_MS[animationSpeed];
+
+  const initialTrickCardIdsRef = useRef<Set<string>>(
+    new Set(state.currentTrick.map((p) => p.card.id))
+  );
+  useEffect(() => {
+    if (state.currentTrick.length === 0 && initialTrickCardIdsRef.current.size > 0) {
+      initialTrickCardIdsRef.current = new Set();
+    }
+  }, [state.currentTrick.length]);
+
+  const trickSweepAnim = useRef(new Animated.Value(0)).current;
+  const isTrickSweepingRef = useRef(false);
+  const trickSweepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const triggerTrickSweep = useCallback(() => {
+    if (isTrickSweepingRef.current) return;
+    if (trickSweepTimerRef.current) {
+      clearTimeout(trickSweepTimerRef.current);
+      trickSweepTimerRef.current = null;
+    }
+
+    if (sweepDurationMs <= 0) {
+      trickSweepAnim.setValue(0);
+      onUpdateState((prev) =>
+        prev.phase === 'trickComplete' ? collectCompletedTrick(prev) : prev
+      );
+      return;
+    }
+
+    isTrickSweepingRef.current = true;
+    Animated.timing(trickSweepAnim, {
+      toValue: 1,
+      duration: sweepDurationMs,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start(({ finished }) => {
+      trickSweepAnim.setValue(0);
+      isTrickSweepingRef.current = false;
+      if (finished) {
+        onUpdateState((prev) =>
+          prev.phase === 'trickComplete' ? collectCompletedTrick(prev) : prev
+        );
+      }
+    });
+  }, [trickSweepAnim, sweepDurationMs, onUpdateState]);
+
   // 4. Bot trick play scheduler
   useEffect(() => {
     if (state.phase !== 'playing' || state.currentTurn === 0) return;
+
+    const minFlightDelay = flightDurationMs > 0 ? flightDurationMs + 120 : 0;
+    const delay = Math.max(BOT_DELAY_MS[state.settings.aiSpeed], minFlightDelay);
 
     const timer = setTimeout(() => {
       onUpdateState((prev) => {
@@ -305,7 +366,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         const chosen = chooseAiCard(prev, prev.currentTurn);
         return playCard(prev, prev.currentTurn, chosen.id);
       });
-    }, BOT_DELAY_MS[state.settings.aiSpeed]);
+    }, delay);
 
     return () => clearTimeout(timer);
   }, [
@@ -313,6 +374,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     state.currentTurn,
     state.currentTrick.length,
     state.settings.aiSpeed,
+    flightDurationMs,
     onUpdateState,
   ]);
 
@@ -323,17 +385,33 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     Boolean(state.lastCompletedTrick?.caughtQueenOfClubs);
 
   useEffect(() => {
-    if (state.phase !== 'trickComplete' || isQueenCatchHold) return;
-    const timer = setTimeout(() => {
-      onUpdateState((prev) => collectCompletedTrick(prev));
+    if (state.phase !== 'trickComplete') {
+      isTrickSweepingRef.current = false;
+      trickSweepAnim.setValue(0);
+      if (trickSweepTimerRef.current) {
+        clearTimeout(trickSweepTimerRef.current);
+        trickSweepTimerRef.current = null;
+      }
+      return;
+    }
+    if (isQueenCatchHold) return;
+    trickSweepTimerRef.current = setTimeout(() => {
+      trickSweepTimerRef.current = null;
+      triggerTrickSweep();
     }, TRICK_SWEEP_MS[state.settings.aiSpeed]);
-    return () => clearTimeout(timer);
+    return () => {
+      if (trickSweepTimerRef.current) {
+        clearTimeout(trickSweepTimerRef.current);
+        trickSweepTimerRef.current = null;
+      }
+    };
   }, [
     state.phase,
     state.lastCompletedTrick,
     state.settings.aiSpeed,
     isQueenCatchHold,
-    onUpdateState,
+    trickSweepAnim,
+    triggerTrickSweep,
   ]);
 
   const handlePlayHumanCard = useCallback(
@@ -435,11 +513,10 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   }, [onUpdateState]);
 
   const handleSweepNow = useCallback(() => {
+    if (state.phase !== 'trickComplete') return;
     triggerLightHaptic();
-    onUpdateState((prev) =>
-      prev.phase === 'trickComplete' ? collectCompletedTrick(prev) : prev
-    );
-  }, [onUpdateState]);
+    triggerTrickSweep();
+  }, [state.phase, triggerTrickSweep]);
 
   // Unified tap-anywhere handler for EVERY paused announcement/reveal/swap/dealCheck/catch state
   const tapAnywhereAction = useMemo<(() => void) | null>(() => {
@@ -702,16 +779,29 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     const isWinner = winningSeatInTrick === seat;
     return (
       <View style={[styles.trickCardWrap, offsetStyle]}>
-        <PlayingCard
-          card={play.card}
-          trumpSuit={state.trumpSuit}
-          topTrumpMode={state.roundTopTrumpMode}
-          language={state.settings.language}
-          faceStyle={faceStyle}
-          width={layout.trickCardWidth}
-          height={layout.trickCardHeight}
-          highlighted={isWinner}
-        />
+        <AnimatedTableCard
+          key={play.card.id}
+          fromSeat={seat}
+          playerCount={4}
+          feltWidth={layout.tableMaxWidth}
+          feltHeight={Math.round(layout.height * 0.56)}
+          durationMs={flightDurationMs}
+          skipAnimation={
+            animationsDisabled ||
+            initialTrickCardIdsRef.current.has(play.card.id)
+          }
+        >
+          <PlayingCard
+            card={play.card}
+            trumpSuit={state.trumpSuit}
+            topTrumpMode={state.roundTopTrumpMode}
+            language={state.settings.language}
+            faceStyle={faceStyle}
+            width={layout.trickCardWidth}
+            height={layout.trickCardHeight}
+            highlighted={isWinner}
+          />
+        </AnimatedTableCard>
       </View>
     );
   };
@@ -1267,6 +1357,29 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
 
     // Default: Trick play arena with persistent Dominant Suit center watermark
+    const winnerTarget = getSeatOriginOffset(
+      state.lastCompletedTrick?.winnerSeat ?? 0,
+      4,
+      layout.tableMaxWidth,
+      Math.round(layout.height * 0.56)
+    );
+    const sweepX = trickSweepAnim.interpolate({
+      inputRange: [0, 1],
+      outputRange: [0, winnerTarget.x],
+    });
+    const sweepY = trickSweepAnim.interpolate({
+      inputRange: [0, 1],
+      outputRange: [0, winnerTarget.y],
+    });
+    const sweepScale = trickSweepAnim.interpolate({
+      inputRange: [0, 1],
+      outputRange: [1, 0.45],
+    });
+    const sweepOpacity = trickSweepAnim.interpolate({
+      inputRange: [0, 0.75, 1],
+      outputRange: [1, 0.85, 0],
+    });
+
     return (
       <Pressable
         onPress={handleSweepNow}
@@ -1295,10 +1408,27 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             </Text>
           </View>
         </View>
-        {renderTrickSlot(2, { transform: [{ translateY: -offsetY }] })}
-        {renderTrickSlot(1, { transform: [{ translateX: -offsetX }] })}
-        {renderTrickSlot(3, { transform: [{ translateX: offsetX }] })}
-        {renderTrickSlot(0, { transform: [{ translateY: offsetY }] })}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: sweepOpacity,
+              transform: [
+                { translateX: sweepX },
+                { translateY: sweepY },
+                { scale: sweepScale },
+              ],
+            },
+          ]}
+        >
+          {renderTrickSlot(2, { transform: [{ translateY: -offsetY }] })}
+          {renderTrickSlot(1, { transform: [{ translateX: -offsetX }] })}
+          {renderTrickSlot(3, { transform: [{ translateX: offsetX }] })}
+          {renderTrickSlot(0, { transform: [{ translateY: offsetY }] })}
+        </Animated.View>
       </Pressable>
     );
   };

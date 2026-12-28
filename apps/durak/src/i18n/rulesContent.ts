@@ -65,7 +65,7 @@ export function getDurakRulesContent(
             bullets: [
               'Атакующий кладёт любую карту. Защищающийся обязан побить её или нажать «Взять».',
               'После атаки можно подкидывать карты того же номинала, что уже лежат на столе (как атакующие, так и отбитые).',
-              'За один кон нельзя подкинуть больше карт, чем было на руках у защищающегося в начале кона, и не больше 6 (или 5 до первого «Бито», если выбрано в настройках).',
+              'За один кон нельзя подкинуть больше карт, чем было на руках у защищающегося в начале кона, и не больше 6 (или 5 до первого «Бито», если выбрано для партии).',
             ],
           },
           {
@@ -101,7 +101,7 @@ export function getDurakRulesContent(
         ],
       },
       variationsIntro:
-        'Все модификации настраиваются в «Настройках» и при создании «Новой игры»:',
+        'Все модификации выбираются при создании «Новой игры» (последние параметры сохраняются автоматически):',
       variations: [
         {
           title: 'Формат игры (Одиночная / 2 на 2)',
@@ -128,10 +128,16 @@ export function getDurakRulesContent(
           desc: '36 карт (6–Т) — классика; 52 карты (2–Т) — длинная партия; 24 карты (9–Т) — блиц (для 2–4 игроков).',
         },
         {
-          title: 'Кто подкидывает (3–5 игроков)',
+          title: 'Кто подкидывает (4–5 игроков)',
           currentValue:
             settings.throwInScope === 'neighbors' ? 'Соседи' : 'Все игроки',
-          desc: 'В одиночной игре на 4–5 игроков: только соседи защищающегося или все активные игроки. В «2 на 2» подкидывают оба соперника.',
+          desc: 'В одиночной игре на 4–5 игроков: только соседи защищающегося (при выходе игрока соседи пересчитываются среди оставшихся) или все активные игроки. В «2 на 2» подкидывают оба соперника.',
+        },
+        {
+          title: 'Подсказки напарника (2 на 2)',
+          currentValue:
+            settings.partnerTalk === 'relaxed' ? 'Свободный' : 'Строгий',
+          desc: 'В свободном режиме напарник подсказывает, может ли он подкинуть карты; в строгом — игра без подсказок.',
         },
       ],
     };
@@ -208,7 +214,7 @@ export function getDurakRulesContent(
       ],
     },
     variationsIntro:
-      'Configure all variations in Settings or when starting a New Game:',
+      'Choose game variations when starting a New Game (your last choices are remembered automatically):',
     variations: [
       {
         title: 'Game Format (Solo 2–5 / 2 vs 2)',
@@ -235,10 +241,16 @@ export function getDurakRulesContent(
         desc: '36 cards (6–A) is classic; 52 cards (2–A) gives longer matches; 24 cards (9–A) is blitz for 2–4 players.',
       },
       {
-        title: 'Throw-in Scope (3–5P Solo)',
+        title: 'Throw-in Scope (4–5P Solo)',
         currentValue:
           settings.throwInScope === 'neighbors' ? 'Neighbors' : 'All Players',
-        desc: 'Neighbors restricts throw-ins to players adjacent to the defender; All lets any active attacker throw in.',
+        desc: 'Neighbors restricts throw-ins to players adjacent to the defender (recalculated among remaining players as others finish); All lets any active attacker throw in.',
+      },
+      {
+        title: 'Partner Hints (2 vs 2)',
+        currentValue:
+          settings.partnerTalk === 'relaxed' ? 'Relaxed' : 'Strict',
+        desc: 'Relaxed shows a speech bubble when your partner can add cards; Strict disables partner hints.',
       },
     ],
   };
