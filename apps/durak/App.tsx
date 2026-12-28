@@ -59,6 +59,7 @@ export default function App() {
             aiSpeed: storedSettings.aiSpeed,
             animationSpeed: storedSettings.animationSpeed,
             language: storedSettings.language,
+            clubsNaming: storedSettings.clubsNaming,
           })
         );
       }

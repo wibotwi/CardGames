@@ -44,6 +44,7 @@ interface SettingsModalProps {
   onUpdate: (patch: Partial<GameSettings>) => void;
   onNewMatch?: () => void;
   showNewMatchButton?: boolean;
+  inGame?: boolean;
   onClose: () => void;
 }
 
@@ -58,6 +59,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdate,
   onNewMatch,
   showNewMatchButton = true,
+  inGame = false,
   onClose,
 }) => {
   const [subpage, setSubpage] = useState<SettingsSubpage>('main');
@@ -295,105 +297,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <Text style={styles.chevron}>›</Text>
                 </Pressable>
 
-                {/* Section 3: AI & Language */}
-                <Text style={styles.sectionHeader}>{t.settingsSectionGameplay}</Text>
-
-                <Text style={styles.label}>{t.settingAiDifficulty}</Text>
-                <View style={styles.segmented}>
-                  {difficulties.map((diff) => {
-                    const active =
-                      settings.aiSeatDifficulties[1] === diff &&
-                      settings.aiSeatDifficulties[2] === diff &&
-                      settings.aiSeatDifficulties[3] === diff;
-                    return (
-                      <Pressable
-                        key={diff}
-                        onPress={() =>
-                          onUpdate({
-                            aiDifficulty: diff,
-                            aiSeatDifficulties: { 1: diff, 2: diff, 3: diff },
-                          })
-                        }
-                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.segmentText,
-                            active && styles.segmentTextActive,
-                          ]}
-                        >
-                          {t.aiDifficultyLabels[diff]}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <View style={styles.perBotCard}>
-                  {AI_SEATS.map((seat) => (
-                    <View key={seat} style={styles.perBotRow}>
-                      <Text style={styles.perBotName} numberOfLines={1}>
-                        {seat === 2
-                          ? formatPartnerName(t.seatNames[seat], settings.language)
-                          : t.seatNames[seat]}
-                      </Text>
-                      <View style={styles.perBotSeg}>
-                        {difficulties.map((diff) => {
-                          const active = settings.aiSeatDifficulties[seat] === diff;
-                          return (
-                            <Pressable
-                              key={diff}
-                              onPress={() =>
-                                onUpdate({
-                                  aiSeatDifficulties: {
-                                    ...settings.aiSeatDifficulties,
-                                    [seat]: diff,
-                                  },
-                                })
-                              }
-                              style={[
-                                styles.perBotBtn,
-                                active && styles.perBotBtnActive,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.perBotBtnText,
-                                  active && styles.perBotBtnTextActive,
-                                ]}
-                              >
-                                {t.aiDifficultyLabels[diff]}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
+                {/* In-game only: per-bot AI difficulty rows (no common selector) */}
+                {inGame && (
+                  <>
+                    <Text style={styles.sectionHeader}>{t.settingAiDifficulty}</Text>
+                    <View style={styles.perBotCard}>
+                      {AI_SEATS.map((seat) => (
+                        <View key={seat} style={styles.perBotRow}>
+                          <Text style={styles.perBotName} numberOfLines={1}>
+                            {seat === 2
+                              ? formatPartnerName(t.seatNames[seat], settings.language)
+                              : t.seatNames[seat]}
+                          </Text>
+                          <View style={styles.perBotSeg}>
+                            {difficulties.map((diff) => {
+                              const active = settings.aiSeatDifficulties[seat] === diff;
+                              return (
+                                <Pressable
+                                  key={diff}
+                                  onPress={() =>
+                                    onUpdate({
+                                      aiSeatDifficulties: {
+                                        ...settings.aiSeatDifficulties,
+                                        [seat]: diff,
+                                      },
+                                    })
+                                  }
+                                  style={[
+                                    styles.perBotBtn,
+                                    active && styles.perBotBtnActive,
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.perBotBtnText,
+                                      active && styles.perBotBtnTextActive,
+                                    ]}
+                                  >
+                                    {t.aiDifficultyLabels[diff]}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      ))}
                     </View>
-                  ))}
-                </View>
-
-                <Text style={styles.label}>{t.settingAiSpeed}</Text>
-                <View style={styles.segmented}>
-                  {speeds.map((item) => {
-                    const active = settings.aiSpeed === item.key;
-                    return (
-                      <Pressable
-                        key={item.key}
-                        onPress={() => onUpdate({ aiSpeed: item.key })}
-                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.segmentText,
-                            active && styles.segmentTextActive,
-                          ]}
-                        >
-                          {item.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                  </>
+                )}
 
                 <Text style={styles.label}>{t.settingLanguage}</Text>
                 <View style={styles.segmented}>
@@ -739,6 +690,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   })}
                 </View>
                 <Text style={styles.helperText}>{animText.hint}</Text>
+
+                <Text style={styles.label}>{t.settingAiSpeed}</Text>
+                <View style={styles.segmented}>
+                  {speeds.map((item) => {
+                    const active = settings.aiSpeed === item.key;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => onUpdate({ aiSpeed: item.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </>
             )}
           </ScrollView>

@@ -173,19 +173,17 @@ export default function App() {
       sessionIdRef.current = `s_${Date.now()}`;
       lastRecordedKeyRef.current = null;
 
-      setSettings((prev) => {
-        const nextSettings = mergeSettings(prev, {
-          playerTeamColor: choice.playerTeamColor,
-          aiSeatDifficulties: choice.aiSeatDifficulties,
-        });
-        saveSettings(nextSettings);
-        const freshGame = createNewMatch(nextSettings);
-        setSavedGame(freshGame);
-        setScreen('table');
-        return nextSettings;
+      const nextSettings = mergeSettings(settings, {
+        playerTeamColor: choice.playerTeamColor,
+        aiSeatDifficulties: { ...choice.aiSeatDifficulties },
       });
+      setSettings(nextSettings);
+      saveSettings(nextSettings);
+      const freshGame = createNewMatch(nextSettings);
+      setSavedGame(freshGame);
+      setScreen('table');
     },
-    []
+    [settings]
   );
 
   const handleClearStats = useCallback(() => {

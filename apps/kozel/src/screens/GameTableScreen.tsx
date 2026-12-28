@@ -1664,6 +1664,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         settings={state.settings}
         onUpdate={onUpdateSettings}
         onNewMatch={handleNewSession}
+        inGame
         onClose={() => setSettingsVisible(false)}
       />
 

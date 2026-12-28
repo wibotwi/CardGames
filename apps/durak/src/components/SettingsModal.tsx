@@ -8,9 +8,11 @@ import {
   View,
 } from 'react-native';
 import {
+  AiDifficulty,
   AiSpeed,
   ClubsNaming,
   createCard,
+  formatPartnerName,
   Language,
 } from '@card-games/core';
 import {
@@ -24,24 +26,36 @@ import {
   PlayingCard,
   SETTINGS_SUBMENU_STRINGS,
 } from '@card-games/ui';
-import { DurakAnimationSpeed, DurakSettings } from '../game/types';
+import {
+  BotSeat,
+  DurakAnimationSpeed,
+  DurakGameFormat,
+  DurakSettings,
+} from '../game/types';
 import { DURAK_TRANSLATIONS } from '../i18n/translations';
 
 interface SettingsModalProps {
   visible: boolean;
   settings: DurakSettings;
   onUpdate: (patch: Partial<DurakSettings>) => void;
+  inGame?: boolean;
+  activeBotSeats?: BotSeat[];
+  gameFormat?: DurakGameFormat;
   onClose: () => void;
 }
 
 type SettingsSubpage = 'main' | 'advanced';
 
 const PREVIEW_CARD = createCard('hearts', 'K');
+const DIFFICULTIES: AiDifficulty[] = ['easy', 'medium', 'hard'];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   visible,
   settings,
   onUpdate,
+  inGame = false,
+  activeBotSeats,
+  gameFormat,
   onClose,
 }) => {
   const [subpage, setSubpage] = useState<SettingsSubpage>('main');
@@ -79,6 +93,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const subText = SETTINGS_SUBMENU_STRINGS[settings.language];
   const clubsNaming: ClubsNaming = settings.clubsNaming ?? 'trefy';
   const animSpeed: DurakAnimationSpeed = settings.animationSpeed ?? 'normal';
+  const effectiveFormat: DurakGameFormat = gameFormat ?? settings.gameFormat;
+  const botSeats: BotSeat[] =
+    activeBotSeats && activeBotSeats.length > 0 ? activeBotSeats : [1, 2, 3];
 
   const animationSpeeds: { key: DurakAnimationSpeed; label: string }[] = [
     { key: 'slow', label: animText.options.slow },
@@ -100,10 +117,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { key: 'en', label: 'English' },
   ];
 
+  const aiSpeedSummary =
+    speeds.find((sp) => sp.key === settings.aiSpeed)?.label ?? t.speedNormal;
   const advancedSummary =
     settings.language === 'ru'
-      ? `${CLUBS_NAMING_STRINGS.options[clubsNaming]} · ${animText.options[animSpeed]}`
-      : animText.options[animSpeed];
+      ? `${CLUBS_NAMING_STRINGS.options[clubsNaming]} · ${animText.options[animSpeed]} · ${aiSpeedSummary}`
+      : `${animText.options[animSpeed]} · ${aiSpeedSummary}`;
 
   return (
     <Modal
@@ -182,9 +201,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <Text style={styles.chevron}>›</Text>
                 </Pressable>
 
-                {/* Speed, Language & Advanced */}
-                <Text style={styles.sectionHeader}>{t.settingsSectionGameplay}</Text>
-
+                {/* Advanced submenu */}
                 <Pressable
                   onPress={() => navigateTo('advanced')}
                   style={({ pressed }) => [styles.submenuRow, pressed && { opacity: 0.85 }]}
@@ -201,23 +218,75 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <Text style={styles.chevron}>›</Text>
                 </Pressable>
 
-                <Text style={styles.label}>{t.settingAiSpeed}</Text>
-                <View style={styles.segmented}>
-                  {speeds.map((sp) => {
-                    const active = settings.aiSpeed === sp.key;
-                    return (
-                      <Pressable
-                        key={sp.key}
-                        onPress={() => onUpdate({ aiSpeed: sp.key })}
-                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                      >
-                        <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                          {sp.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                {/* In-game only: per-bot AI difficulty rows (no common selector) */}
+                {inGame && (
+                  <>
+                    <Text style={styles.sectionHeader}>{t.setupAiLevels}</Text>
+                    <View style={styles.botList}>
+                      {botSeats.map((seat) => {
+                        const isPartner =
+                          effectiveFormat === 'teams2v2' && seat === 2;
+                        return (
+                          <View key={seat} style={styles.botRow}>
+                            <View style={styles.botNameCol}>
+                              <Text
+                                style={[
+                                  styles.botName,
+                                  isPartner && styles.botPartnerHint,
+                                ]}
+                                numberOfLines={2}
+                              >
+                                {isPartner
+                                  ? formatPartnerName(
+                                      t.seatNames[seat],
+                                      settings.language
+                                    )
+                                  : t.seatNames[seat]}
+                              </Text>
+                              {effectiveFormat === 'teams2v2' && !isPartner && (
+                                <Text style={styles.botRoleHint}>
+                                  {t.opponentLabel}
+                                </Text>
+                              )}
+                            </View>
+                            <View style={styles.botSeg}>
+                              {DIFFICULTIES.map((d) => {
+                                const active =
+                                  settings.aiSeatDifficulties[seat] === d;
+                                return (
+                                  <Pressable
+                                    key={d}
+                                    onPress={() =>
+                                      onUpdate({
+                                        aiSeatDifficulties: {
+                                          ...settings.aiSeatDifficulties,
+                                          [seat]: d,
+                                        },
+                                      })
+                                    }
+                                    style={[
+                                      styles.miniBtn,
+                                      active && styles.miniBtnActive,
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.miniText,
+                                        active && styles.miniTextActive,
+                                      ]}
+                                    >
+                                      {t.aiDifficultyLabels[d]}
+                                    </Text>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </>
+                )}
 
                 <Text style={styles.label}>{t.settingLanguage}</Text>
                 <View style={styles.segmented}>
@@ -301,6 +370,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   })}
                 </View>
                 <Text style={styles.helperText}>{animText.hint}</Text>
+
+                <Text style={styles.label}>{t.settingAiSpeed}</Text>
+                <View style={styles.segmented}>
+                  {speeds.map((sp) => {
+                    const active = settings.aiSpeed === sp.key;
+                    return (
+                      <Pressable
+                        key={sp.key}
+                        onPress={() => onUpdate({ aiSpeed: sp.key })}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                          {sp.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </>
             )}
           </ScrollView>
@@ -430,6 +517,62 @@ const styles = StyleSheet.create({
   },
   submenuIconText: {
     fontSize: 18,
+  },
+  botList: {
+    gap: 8,
+    marginBottom: 4,
+  },
+  botRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: PALETTE.surfaceBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  botNameCol: {
+    width: 112,
+  },
+  botName: {
+    color: PALETTE.textPrimary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  botRoleHint: {
+    color: PALETTE.textMuted,
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  botPartnerHint: {
+    color: '#69E09C',
+  },
+  botSeg: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 5,
+  },
+  miniBtn: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 8,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  miniBtnActive: {
+    backgroundColor: PALETTE.gold,
+  },
+  miniText: {
+    color: PALETTE.textSecondary,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  miniTextActive: {
+    color: '#191204',
+    fontWeight: '900',
   },
   sectionHeader: {
     color: PALETTE.goldSoft,

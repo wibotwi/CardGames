@@ -60,6 +60,7 @@ import {
   sortDurakHand,
 } from '../game/rules';
 import {
+  BotSeat,
   DurakSettings,
   DurakState,
   Seat,
@@ -1356,6 +1357,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       <SettingsModal
         visible={settingsOpen}
         settings={state.settings}
+        inGame
+        activeBotSeats={state.seats.filter((s): s is BotSeat => s !== 0)}
+        gameFormat={state.gameFormat}
         onUpdate={handleUpdateSettings}
         onClose={() => setSettingsOpen(false)}
       />
