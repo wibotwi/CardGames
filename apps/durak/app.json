@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.wibotwi.durak",
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#0B3B2B",
         "foregroundImage": "./assets/android-icon-foreground.png",
