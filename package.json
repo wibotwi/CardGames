@@ -14,6 +14,9 @@
     "durak:start": "npm --workspace @card-games/durak run start",
     "durak:test": "npm --workspace @card-games/durak run test",
     "durak:build-apk": "bash scripts/build-apk.sh durak",
+    "seep:start": "npm --workspace @card-games/seep run start",
+    "seep:test": "npm --workspace @card-games/seep run test",
+    "seep:build-apk": "bash scripts/build-apk.sh seep",
     "build-apk:all": "bash scripts/build-apk.sh all"
   },
   "devDependencies": {

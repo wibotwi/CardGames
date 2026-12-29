@@ -3,7 +3,7 @@
 Expo / React Native (0.88) TypeScript monorepo (`npm` workspaces):
 - `packages/card-core` (`@card-games/core`): shared card/deck/shuffle logic, suit/partner naming helpers, AsyncStorage helpers.
 - `packages/card-ui` (`@card-games/ui`): shared card faces/backs, `PlayingCard`, pickers, `TabbedRulesModal`, `AnimatedTableCard`, `PALETTE`, haptics.
-- `apps/kozel` (`com.wibotwi.kozel`) & `apps/durak` (`com.wibotwi.durak`): standalone Android apps.
+- `apps/kozel` (`com.wibotwi.kozel`), `apps/durak` (`com.wibotwi.durak`) & `apps/seep` (`com.wibotwi.seep`): standalone Android apps.
 
 ## Verification
 Run before committing:
