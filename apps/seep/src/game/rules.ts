@@ -16,7 +16,7 @@ export const DEFAULT_SEEP_SETTINGS: SeepSettings = {
   baaziTarget: 100,
   maxHouses: 'unlimited',
   firstPlaySeepPoints: 25,
-  showFloorHints: true,
+  showFloorHints: false,
   aiDifficulty: 'medium',
   aiSeatDifficulties: {
     1: 'medium',
