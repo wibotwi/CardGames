@@ -1065,6 +1065,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
+                    style={styles.moveTrayScroll}
                     contentContainerStyle={styles.moveTrayContent}
                   >
                     {selectedCardMoves.map((move, idx) => {
@@ -1642,6 +1643,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bottomControls: {
+    flexGrow: 0,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
@@ -1751,6 +1754,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   moveTray: {
+    flexGrow: 0,
+    flexShrink: 0,
     backgroundColor: 'rgba(5, 22, 16, 0.9)',
     borderRadius: 15,
     borderWidth: 1.5,
@@ -1763,6 +1768,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 6,
     elevation: 6,
+  },
+  moveTrayScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
   },
   moveTrayContent: {
     gap: 7,
