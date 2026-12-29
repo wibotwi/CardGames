@@ -9,10 +9,13 @@ import {
   SeepSettings,
   SeepState,
   SeepTeam,
+  TurnDirection,
 } from './types';
 
 export const DEFAULT_SEEP_SETTINGS: SeepSettings = {
   gameFormat: 'teams2v2',
+  turnDirection: 'counterClockwise',
+  tapToAdvanceAi: true,
   baaziTarget: 100,
   maxHouses: 'unlimited',
   firstPlaySeepPoints: 25,
@@ -87,16 +90,25 @@ export function sumCardPoints(cards: readonly Card[]): number {
 }
 
 /**
- * Seats in counter-clockwise turn order (classic Indian Seep):
- * - 2v2: 0 (South) -> 3 (East) -> 2 (North/Partner) -> 1 (West)
+ * Seats in configured turn order:
+ * - 2v2 counterClockwise (classic Indian Seep): 0 (South) -> 3 (East) -> 2 (North) -> 1 (West)
+ * - 2v2 clockwise: 0 (South) -> 1 (West) -> 2 (North) -> 3 (East)
  * - 1v1: 0 (South) -> 2 (North)
  */
-export function getSeatsForFormat(format: SeepGameFormat): Seat[] {
-  return format === 'teams2v2' ? [0, 3, 2, 1] : [0, 2];
+export function getSeatsForFormat(
+  format: SeepGameFormat,
+  direction: TurnDirection = 'counterClockwise'
+): Seat[] {
+  if (format === 'duel1v1') return [0, 2];
+  return direction === 'clockwise' ? [0, 1, 2, 3] : [0, 3, 2, 1];
 }
 
-export function getNextSeat(seat: Seat, format: SeepGameFormat): Seat {
-  const order = getSeatsForFormat(format);
+export function getNextSeat(
+  seat: Seat,
+  format: SeepGameFormat,
+  direction: TurnDirection = 'counterClockwise'
+): Seat {
+  const order = getSeatsForFormat(format, direction);
   const idx = order.indexOf(seat);
   return order[(idx + 1) % order.length];
 }

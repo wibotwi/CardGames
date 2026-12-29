@@ -11,6 +11,7 @@ import {
 } from '@card-games/core';
 
 export type SeepGameFormat = 'teams2v2' | 'duel1v1';
+export type TurnDirection = 'counterClockwise' | 'clockwise';
 export type BaaziTarget = 100 | 50;
 export type MaxHousesRule = 'unlimited' | 'two';
 export type FirstPlaySeepPoints = 25 | 50;
@@ -23,8 +24,9 @@ export type SeepAnimationSpeed = AnimationSpeed;
  * 2 = North (Partner in 2v2 / Opponent in 1v1)
  * 3 = East (Opponent 2, Team B)
  *
- * Turn order in classic Seep is counter-clockwise:
- * - 2v2: 0 -> 3 -> 2 -> 1 -> 0
+ * Turn order in 2v2:
+ * - counterClockwise (classic Indian standard): 0 -> 3 -> 2 -> 1 -> 0
+ * - clockwise: 0 -> 1 -> 2 -> 3 -> 0
  * - 1v1: 0 -> 2 -> 0
  */
 export type Seat = 0 | 1 | 2 | 3;
@@ -35,13 +37,17 @@ export type HouseValue = 9 | 10 | 11 | 12 | 13;
 export interface SeepSettings {
   /** 2v2 Partnership (4 players, classic) or 1v1 Duel (2 players, two 12-card deals) */
   gameFormat: SeepGameFormat;
+  /** Turn order in 2v2: counterClockwise (Indian standard) or clockwise */
+  turnDirection: TurnDirection;
+  /** Pause after each AI move and tap anywhere on the table to advance */
+  tapToAdvanceAi: boolean;
   /** Lead needed to win a Baazi: 100 (classic) or 50 (quick) */
   baaziTarget: BaaziTarget;
   /** Classic unlimited houses or max 2 houses on floor at a time */
   maxHouses: MaxHousesRule;
   /** Bonus for sweeping all 4 floor cards on the opening bid play: 25 (classic) or 50 */
   firstPlaySeepPoints: FirstPlaySeepPoints;
-  /** Show capture values and point badges (Spades, 10♦︎, Aces) on table cards & houses */
+  /** Show capture values and point badges (Spades, 10♦︎, Aces) on hand cards */
   showFloorHints: boolean;
   aiDifficulty: AiDifficulty;
   aiSeatDifficulties: Record<BotSeat, AiDifficulty>;
@@ -132,6 +138,10 @@ export interface SeepActionEvent {
   type: SeepActionType;
   card?: Card;
   houseValue?: HouseValue;
+  prevHouseValue?: HouseValue;
+  targetHouseId?: string;
+  /** Floor cards picked up (for capture/seep) or combined (for build/cement) */
+  involvedCards?: Card[];
   capturedCount?: number;
   capturedPoints?: number;
   seepPoints?: number;

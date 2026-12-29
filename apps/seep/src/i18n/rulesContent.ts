@@ -134,6 +134,15 @@ export function getSeepRulesContent(
           desc: 'Классическая командная игра 2 на 2 (48 карт на руках за раз) или дуэль 1 на 1 в два круга по 12 карт.',
         },
         {
+          title: 'Направление ходов',
+          currentValue:
+            (settings.turnDirection ?? 'counterClockwise') === 'clockwise'
+              ? '↻ По часовой'
+              : '↺ Против часовой',
+          isEnabled: true,
+          desc: 'В Индии традиционно играют против часовой стрелки, но в настройках можно переключить на привычный ход по часовой.',
+        },
+        {
           title: 'Цель Баази',
           currentValue: `${settings.baaziTarget} очк.`,
           isEnabled: true,
@@ -258,6 +267,15 @@ export function getSeepRulesContent(
           settings.gameFormat === 'teams2v2' ? '2v2 Partnership' : '1v1 Duel',
         isEnabled: true,
         desc: 'Play classic 4-player partnerships or head-to-head 1v1 across two 12-card halves.',
+      },
+      {
+        title: 'Turn Direction',
+        currentValue:
+          (settings.turnDirection ?? 'counterClockwise') === 'clockwise'
+            ? '↻ Clockwise'
+            : '↺ Counter-clockwise',
+        isEnabled: true,
+        desc: 'Traditional Indian Seep is played counter-clockwise, and can be switched to clockwise in Setup or Options.',
       },
       {
         title: 'Baazi Target Lead',

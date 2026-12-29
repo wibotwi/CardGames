@@ -77,6 +77,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const [inspectedHouseId, setInspectedHouseId] = useState<string | null>(null);
   const [feltSize, setFeltSize] = useState({ width: 380, height: 480 });
   const [seepBanner, setSeepBanner] = useState<string | null>(null);
+  const [ackSeq, setAckSeq] = useState<number>(state.actionSeq);
 
   const layout = useTableLayout();
   const lang = state.settings.language;
@@ -84,11 +85,34 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const faceStyle = state.settings.cardFaceStyle;
   const backStyle = state.settings.cardBackStyle;
   const showHints = state.settings.showFloorHints;
+  const tapMode = state.settings.tapToAdvanceAi ?? true;
   const isTeams = state.gameFormat === 'teams2v2';
   const isCompactLandscape = layout.isLandscape && !layout.isTablet;
 
   const animationSpeed = state.settings.animationSpeed ?? 'normal';
   const flightDurationMs = CARD_FLIGHT_MS[animationSpeed];
+
+  // Reset ackSeq when a fresh deal starts (actionSeq resets to 0)
+  useEffect(() => {
+    if (state.actionSeq < ackSeq) {
+      setAckSeq(state.actionSeq);
+    }
+  }, [state.actionSeq, ackSeq]);
+
+  // Pause after every bot move when tapToAdvanceAi is enabled so the user can clearly see what happened
+  const awaitingTap =
+    tapMode &&
+    state.phase !== 'dealSummary' &&
+    state.phase !== 'baaziOver' &&
+    state.lastAction !== null &&
+    state.lastAction.seat !== 0 &&
+    state.lastAction.seq > ackSeq;
+
+  const handleTapContinue = useCallback(() => {
+    if (!awaitingTap || !state.lastAction) return;
+    triggerSelectionHaptic();
+    setAckSeq(state.lastAction.seq);
+  }, [awaitingTap, state.lastAction]);
 
   // Track cards already on the floor when opening a resumed game so they don't replay flight
   const initialFloorIdsRef = useRef<Set<string>>(
@@ -124,9 +148,10 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
   }, [state.lastAction, t]);
 
-  // AI turn automation (bidding & playing)
+  // AI turn automation (bidding & playing) — respects awaitingTap in step-by-step tap mode
   useEffect(() => {
     if (state.phase === 'dealSummary' || state.phase === 'baaziOver') return;
+    if (awaitingTap) return;
 
     const isAiBid = state.phase === 'bidding' && state.bidderSeat !== 0;
     const isAiPlay =
@@ -135,7 +160,13 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
 
     if (!isAiBid && !isAiPlay) return;
 
-    const delay = AI_MOVE_DELAY_MS[state.settings.aiSpeed];
+    // In tap mode: brief beat after human's own card (380ms) or instant (60ms) right after user taps!
+    const delay = tapMode
+      ? state.lastAction?.seat === 0 || state.actionSeq === 0
+        ? 360
+        : 60
+      : AI_MOVE_DELAY_MS[state.settings.aiSpeed];
+
     const timer = setTimeout(() => {
       onUpdateState((prev) => {
         if (prev.phase === 'bidding' && prev.bidderSeat !== 0) {
@@ -160,12 +191,18 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     state.bidderSeat,
     state.activeSeat,
     state.cardsPlayedInDeal,
+    state.actionSeq,
+    state.lastAction?.seat,
     state.settings.aiSpeed,
+    tapMode,
+    awaitingTap,
     onUpdateState,
   ]);
 
-  const isHumanBidding = state.phase === 'bidding' && state.bidderSeat === 0;
+  const isHumanBidding =
+    !awaitingTap && state.phase === 'bidding' && state.bidderSeat === 0;
   const isHumanPlaying =
+    !awaitingTap &&
     (state.phase === 'bidPlay' || state.phase === 'playing') &&
     state.activeSeat === 0;
 
@@ -421,6 +458,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     const ev = state.lastAction;
     if (!ev) return '';
     const actor = t.seatNames[ev.seat];
+    const cardSuffix = ev.card ? ` (${formatCardShort(ev.card)})` : '';
     switch (ev.type) {
       case 'bid':
         return t.actionBid(actor, ev.bidValue ?? 9);
@@ -434,43 +472,55 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
           ev.capturedPoints ?? 0
         );
       case 'buildHouse':
-        return t.actionBuildHouse(actor, ev.houseValue ?? 9);
+        return `${t.actionBuildHouse(actor, ev.houseValue ?? 9)}${cardSuffix}`;
       case 'cementHouse':
-        return t.actionCementHouse(actor, ev.houseValue ?? 9);
+        return `${t.actionCementHouse(actor, ev.houseValue ?? 9)}${cardSuffix}`;
       case 'breakHouse':
-        return t.actionBreakHouse(actor, ev.houseValue ?? 10);
+        return `${t.actionBreakHouse(actor, ev.houseValue ?? 10)}${cardSuffix}`;
       case 'throw':
         return t.actionThrow(actor, ev.card ? formatCardShort(ev.card) : '');
     }
   }, [state.lastAction, t, formatCardShort]);
 
   const statusPillInfo = useMemo(() => {
+    if (awaitingTap && lastActionText) {
+      return {
+        text: lastActionText,
+        subText: t.tapToContinueHint,
+        accent: true,
+      };
+    }
     if (state.phase === 'bidding') {
       return {
         text:
           state.bidderSeat === 0
             ? t.bidPromptTitle
             : t.waitingForBid(t.seatNames[state.bidderSeat]),
+        subText: null,
         accent: state.bidderSeat === 0,
       };
     }
     if (state.phase === 'bidPlay' && state.activeSeat === 0 && state.bidValue) {
       return {
         text: t.yourBidPlayPrompt(state.bidValue),
+        subText: null,
         accent: true,
       };
     }
     if (isHumanPlaying && totalHumanLegalMoves > 0) {
       return {
         text: t.yourTurnPrompt,
+        subText: null,
         accent: true,
       };
     }
     return {
       text: lastActionText || t.waitingForTurn(t.seatNames[state.activeSeat]),
+      subText: null,
       accent: false,
     };
   }, [
+    awaitingTap,
     state.phase,
     state.bidderSeat,
     state.activeSeat,
@@ -567,10 +617,11 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const renderOpponent = (seat: Seat, side: 'top' | 'left' | 'right') => {
     const isSide = side !== 'top';
     const isPartner = isTeams && seat === 2;
-    const isActive =
-      (state.phase === 'bidding' && state.bidderSeat === seat) ||
-      ((state.phase === 'bidPlay' || state.phase === 'playing') &&
-        state.activeSeat === seat);
+    const isActive = awaitingTap
+      ? state.lastAction?.seat === seat
+      : (state.phase === 'bidding' && state.bidderSeat === seat) ||
+        ((state.phase === 'bidPlay' || state.phase === 'playing') &&
+          state.activeSeat === seat);
     const isDealer = state.dealerSeat === seat;
     const count = state.hands[seat].length;
     const visibleBacks = Math.min(count, isSide ? 6 : 8);
@@ -757,6 +808,8 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
           </View>
         </View>
 
+        {/* Play Area (Felt + Hand) with full tap-anywhere overlay when awaiting tap */}
+        <View style={styles.playArea}>
         {/* FULL-WIDTH PURE GREEN FELT TABLE — Zero drawings, real-life card table feel */}
         <View style={styles.feltOuter}>
           <View
@@ -815,6 +868,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                     <View style={styles.housesRow}>
                       {state.floorHouses.map((house) => {
                         const isTarget = highlightedHouseIds.has(house.id);
+                        const isLatestHouse =
+                          awaitingTap &&
+                          state.lastAction?.targetHouseId === house.id;
                         const starColors = getHouseOwnerStarColors(house);
                         const visibleCards = house.cards.slice(-4);
                         return (
@@ -859,7 +915,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                                       height={houseCardH}
                                       faceStyle={faceStyle}
                                       language={lang}
-                                      highlighted={isTarget && isTop}
+                                      highlighted={
+                                        (isTarget || isLatestHouse) && isTop
+                                      }
                                     />
                                   </View>
                                 );
@@ -933,6 +991,50 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
 
             {/* BOTTOM CONTROLS INSIDE FELT (matches Durak & Kozel!) */}
             <View style={styles.bottomControls}>
+              {/* When a bot just captured cards, briefly show the played card + picked floor cards so nothing disappears invisibly */}
+              {awaitingTap &&
+                state.lastAction &&
+                (state.lastAction.type === 'capture' ||
+                  state.lastAction.type === 'seep') &&
+                state.lastAction.card && (
+                  <View style={styles.capturePreviewStrip} pointerEvents="none">
+                    <PlayingCard
+                      card={state.lastAction.card}
+                      width={38}
+                      height={54}
+                      faceStyle={faceStyle}
+                      language={lang}
+                      highlighted
+                    />
+                    <Text style={styles.captureArrow}>→</Text>
+                    <View style={styles.capturePickedRow}>
+                      {(state.lastAction.involvedCards ?? []).map((c, idx) => (
+                        <View
+                          key={c.id}
+                          style={{
+                            marginLeft:
+                              idx === 0
+                                ? 0
+                                : (state.lastAction?.involvedCards?.length ??
+                                      0) > 4
+                                  ? -16
+                                  : -8,
+                            zIndex: idx + 1,
+                          }}
+                        >
+                          <PlayingCard
+                            card={c}
+                            width={38}
+                            height={54}
+                            faceStyle={faceStyle}
+                            language={lang}
+                          />
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
               {isHumanBidding ? (
                 <View style={styles.bidPanel}>
                   <Text style={styles.bidPanelTitle}>{t.bidPromptTitle}</Text>
@@ -1030,20 +1132,27 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                     statusPillInfo.accent && styles.statusPillAccent,
                   ]}
                 >
-                  {state.dealerSeat === 0 && (
-                    <View style={styles.dealerDot}>
-                      <Text style={styles.dealerDotText}>D</Text>
-                    </View>
+                  <View style={styles.statusPillTopRow}>
+                    {state.dealerSeat === 0 && !awaitingTap && (
+                      <View style={styles.dealerDot}>
+                        <Text style={styles.dealerDotText}>D</Text>
+                      </View>
+                    )}
+                    <Text
+                      style={[
+                        styles.statusText,
+                        statusPillInfo.accent && styles.statusTextAccent,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {statusPillInfo.text}
+                    </Text>
+                  </View>
+                  {statusPillInfo.subText && (
+                    <Text style={styles.statusTapSubText}>
+                      {statusPillInfo.subText} ›
+                    </Text>
                   )}
-                  <Text
-                    style={[
-                      styles.statusText,
-                      statusPillInfo.accent && styles.statusTextAccent,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {statusPillInfo.text}
-                  </Text>
                 </View>
               )}
             </View>
@@ -1111,6 +1220,17 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               );
             })}
           </View>
+        </View>
+
+        {/* Full-play-area tap catcher when paused after a bot move (leaves top bar clickable!) */}
+        {awaitingTap && (
+          <Pressable
+            onPress={handleTapContinue}
+            style={styles.tapAnywhereOverlay}
+            accessibilityRole="button"
+            accessibilityLabel={t.tapToContinueHint}
+          />
+        )}
         </View>
       </View>
 
@@ -1528,10 +1648,42 @@ const styles = StyleSheet.create({
     zIndex: 10,
     paddingTop: 4,
   },
-  statusPill: {
+  playArea: {
+    flex: 1,
+    position: 'relative',
+  },
+  tapAnywhereOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 80,
+  },
+  capturePreviewStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(5, 22, 16, 0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 185, 78, 0.5)',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    maxWidth: '94%',
+  },
+  captureArrow: {
+    color: PALETTE.goldSoft,
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  capturePickedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statusPill: {
+    alignItems: 'center',
     backgroundColor: PALETTE.surfaceDark,
     borderWidth: 1,
     borderColor: PALETTE.surfaceBorder,
@@ -1539,6 +1691,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
     maxWidth: '94%',
+  },
+  statusPillTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  statusTapSubText: {
+    color: 'rgba(246, 223, 152, 0.72)',
+    fontSize: 10.5,
+    fontWeight: '700',
+    marginTop: 1,
   },
   statusPillAccent: {
     borderColor: PALETTE.gold,

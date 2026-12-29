@@ -103,6 +103,9 @@ export interface SeepTranslations {
   // Setup modal
   setupTitle: string;
   setupFormat: string;
+  setupTurnDirection: string;
+  turnDirectionCCW: string;
+  turnDirectionCW: string;
   setupBaaziTarget: string;
   setupBaazi100: string;
   setupBaazi50: string;
@@ -122,6 +125,9 @@ export interface SeepTranslations {
   speedRelaxed: string;
   speedNormal: string;
   speedFast: string;
+  settingsTapToAdvance: string;
+  settingsTapToAdvanceDesc: string;
+  tapToContinueHint: string;
   settingsFloorHints: string;
   settingsFloorHintsDesc: string;
   settingsOn: string;
@@ -309,6 +315,9 @@ export const SEEP_TRANSLATIONS: Record<Language, SeepTranslations> = {
 
     setupTitle: 'New Seep Game',
     setupFormat: 'Game Format',
+    setupTurnDirection: 'Turn Direction',
+    turnDirectionCCW: '↺ Counter-clockwise',
+    turnDirectionCW: '↻ Clockwise',
     setupBaaziTarget: 'Baazi Target Lead',
     setupBaazi100: '100 pts (Classic)',
     setupBaazi50: '50 pts (Quick)',
@@ -327,9 +336,13 @@ export const SEEP_TRANSLATIONS: Record<Language, SeepTranslations> = {
     speedRelaxed: 'Relaxed',
     speedNormal: 'Normal',
     speedFast: 'Fast',
-    settingsFloorHints: 'Card & Point Badges',
+    settingsTapToAdvance: 'Tap for Each Bot Move',
+    settingsTapToAdvanceDesc:
+      'Pause after every bot turn so you can see each capture and house move.',
+    tapToContinueHint: 'Tap to continue',
+    settingsFloorHints: 'Hand Point Hints',
     settingsFloorHintsDesc:
-      'Show point stars (♠︎, 10♦︎, A) on floor cards and house interiors.',
+      'Show point numbers (♠︎, 10♦︎, A) in the corner of your hand cards.',
     settingsOn: 'On',
     settingsOff: 'Off',
     settingsInGameAi: 'Bot Difficulty',
@@ -485,6 +498,9 @@ export const SEEP_TRANSLATIONS: Record<Language, SeepTranslations> = {
 
     setupTitle: 'Новая игра в Сип',
     setupFormat: 'Формат игры',
+    setupTurnDirection: 'Направление ходов',
+    turnDirectionCCW: '↺ Против часовой',
+    turnDirectionCW: '↻ По часовой',
     setupBaaziTarget: 'Отрыв для победы в Баази',
     setupBaazi100: '100 очк. (Классика)',
     setupBaazi50: '50 очк. (Быстрый)',
@@ -503,9 +519,13 @@ export const SEEP_TRANSLATIONS: Record<Language, SeepTranslations> = {
     speedRelaxed: 'Спокойно',
     speedNormal: 'Обычно',
     speedFast: 'Быстро',
-    settingsFloorHints: 'Подсказки очков на столе',
+    settingsTapToAdvance: 'Ходы ботов по нажатию',
+    settingsTapToAdvanceDesc:
+      'Пауза после каждого хода бота, чтобы видеть взятия и постройку домов.',
+    tapToContinueHint: 'Нажмите, чтобы продолжить',
+    settingsFloorHints: 'Подсказки очков в руке',
     settingsFloorHintsDesc:
-      'Показывать звёздочки очков (♠︎, 10♦︎, Тузы) на картах и домах.',
+      'Показывать очки (♠︎, 10♦︎, Тузы) в углу ваших карт на руке.',
     settingsOn: 'Вкл.',
     settingsOff: 'Выкл.',
     settingsInGameAi: 'Сложность ботов',

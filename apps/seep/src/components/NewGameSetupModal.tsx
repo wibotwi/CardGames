@@ -17,6 +17,7 @@ import {
   MaxHousesRule,
   SeepGameFormat,
   SeepSettings,
+  TurnDirection,
 } from '../game/types';
 import { SEEP_TRANSLATIONS } from '../i18n/translations';
 
@@ -36,6 +37,9 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   const [gameFormat, setGameFormat] = useState<SeepGameFormat>(
     defaultSettings.gameFormat
   );
+  const [turnDirection, setTurnDirection] = useState<TurnDirection>(
+    defaultSettings.turnDirection ?? 'counterClockwise'
+  );
   const [baaziTarget, setBaaziTarget] = useState<BaaziTarget>(
     defaultSettings.baaziTarget
   );
@@ -51,6 +55,7 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   useEffect(() => {
     if (visible) {
       setGameFormat(defaultSettings.gameFormat);
+      setTurnDirection(defaultSettings.turnDirection ?? 'counterClockwise');
       setBaaziTarget(defaultSettings.baaziTarget);
       setMaxHouses(defaultSettings.maxHouses);
       setFirstPlaySeepPoints(defaultSettings.firstPlaySeepPoints);
@@ -59,7 +64,7 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   }, [visible, defaultSettings]);
 
   const t = SEEP_TRANSLATIONS[defaultSettings.language];
-  const activeBots = getSeatsForFormat(gameFormat).filter(
+  const activeBots = getSeatsForFormat(gameFormat, turnDirection).filter(
     (s): s is BotSeat => s !== 0
   );
   const diffs: AiDifficulty[] = ['easy', 'medium', 'hard'];
@@ -97,6 +102,40 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                 );
               })}
             </View>
+
+            {/* Turn Direction (2v2 only): Counter-clockwise (Indian classic) vs Clockwise */}
+            {gameFormat === 'teams2v2' && (
+              <>
+                <Text style={styles.label}>{t.setupTurnDirection}</Text>
+                <View style={styles.segmented}>
+                  {(
+                    [
+                      { key: 'counterClockwise', label: t.turnDirectionCCW },
+                      { key: 'clockwise', label: t.turnDirectionCW },
+                    ] as { key: TurnDirection; label: string }[]
+                  ).map((opt) => {
+                    const active = turnDirection === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => setTurnDirection(opt.key)}
+                        style={[styles.segBtn, active && styles.segBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segText,
+                            active && styles.segTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
 
             {/* Baazi Target: 100 vs 50 */}
             <Text style={styles.label}>{t.setupBaaziTarget}</Text>
@@ -228,6 +267,7 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
             onPress={() =>
               onStart({
                 gameFormat,
+                turnDirection,
                 baaziTarget,
                 maxHouses,
                 firstPlaySeepPoints,

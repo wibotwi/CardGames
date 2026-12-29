@@ -66,6 +66,8 @@ export default function App() {
             language: storedSettings.language,
             clubsNaming: storedSettings.clubsNaming,
             showFloorHints: storedSettings.showFloorHints,
+            tapToAdvanceAi: storedSettings.tapToAdvanceAi,
+            turnDirection: storedSettings.turnDirection,
           })
         );
       }

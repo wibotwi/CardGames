@@ -493,6 +493,16 @@ describe('Seep Baazi scoring, under-9 rule & dealer rotation', () => {
     expect(computeNextDealerSeat(0, 106, 'A', 'teams2v2')).toBe(1);
     // Seat 0 (Team A) dealt and Team B won Baazi -> would stay 0, partner of 0 is 2!
     expect(computeNextDealerSeat(0, -106, 'B', 'teams2v2')).toBe(2);
+
+    // Clockwise rotation: 0 -> 1 -> 2 -> 3 -> 0
+    expect(computeNextDealerSeat(0, 20, null, 'teams2v2', 'clockwise')).toBe(1);
+    const cwState = createNewSeepGame(
+      { ...DEFAULT_SEEP_SETTINGS, turnDirection: 'clockwise' },
+      makeSeededRng(77),
+      { dealNumber: 1, baaziDiff: 0, teamABaazisWon: 0, teamBBaazisWon: 0, dealerSeat: 0 }
+    );
+    expect(cwState.seats).toEqual([0, 1, 2, 3]);
+    expect(cwState.bidderSeat).toBe(1);
   });
 
   it('detects sweepable floor states accurately', () => {

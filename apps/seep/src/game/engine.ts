@@ -81,12 +81,13 @@ export function createNewSeepGame(
   rng: () => number = Math.random,
   carry?: SeepSessionCarry
 ): SeepState {
-  const seats = getSeatsForFormat(settings.gameFormat);
+  const dir = settings.turnDirection ?? 'counterClockwise';
+  const seats = getSeatsForFormat(settings.gameFormat, dir);
   const dealerSeat: Seat =
     carry && seats.includes(carry.dealerSeat)
       ? carry.dealerSeat
       : seats[Math.floor(rng() * seats.length)];
-  const bidderSeat = getNextSeat(dealerSeat, settings.gameFormat);
+  const bidderSeat = getNextSeat(dealerSeat, settings.gameFormat, dir);
 
   const { bidderCards, floorLoose, pendingDeck } = dealInitialHands(
     bidderSeat,
@@ -150,7 +151,8 @@ export function computeNextDealerSeat(
   prevDealerSeat: Seat,
   baaziDiffAfter: number,
   baaziWinnerTeam: SeepTeam | null,
-  format: SeepSettings['gameFormat']
+  format: SeepSettings['gameFormat'],
+  direction: SeepSettings['turnDirection'] = 'counterClockwise'
 ): Seat {
   const prevDealerTeam = getTeamForSeat(prevDealerSeat, format);
 
@@ -163,7 +165,7 @@ export function computeNextDealerSeat(
       (prevDealerTeam === 'A' && baaziDiffAfter > 0) ||
       (prevDealerTeam === 'B' && baaziDiffAfter < 0);
     return dealerTeamLeading
-      ? getNextSeat(prevDealerSeat, format)
+      ? getNextSeat(prevDealerSeat, format, direction)
       : prevDealerSeat;
   }
 
@@ -172,7 +174,7 @@ export function computeNextDealerSeat(
     (prevDealerTeam === 'A' && baaziDiffAfter > 0) ||
     (prevDealerTeam === 'B' && baaziDiffAfter < 0);
   const wouldBeDealer = dealerTeamLeading
-    ? getNextSeat(prevDealerSeat, format)
+    ? getNextSeat(prevDealerSeat, format, direction)
     : prevDealerSeat;
 
   if (baaziWinnerTeam) {
@@ -180,7 +182,7 @@ export function computeNextDealerSeat(
     // use baaziWinnerTeam to determine if dealer's team won
     const dealerTeamWonBaazi = prevDealerTeam === baaziWinnerTeam;
     const baseNext = dealerTeamWonBaazi
-      ? getNextSeat(prevDealerSeat, format)
+      ? getNextSeat(prevDealerSeat, format, direction)
       : prevDealerSeat;
     return getPartnerSeat(baseNext, format) ?? baseNext;
   }
@@ -197,11 +199,13 @@ export function startNextDeal(
 ): SeepState {
   const res = state.lastDealResult;
   const baaziEnded = state.phase === 'baaziOver' || res?.baaziWinnerTeam != null;
+  const dir = state.settings.turnDirection ?? 'counterClockwise';
   const nextDealer = computeNextDealerSeat(
     state.dealerSeat,
     res ? res.baaziDiffAfter : state.baaziDiff,
     res ? res.baaziWinnerTeam : state.baaziWinnerTeam,
-    state.gameFormat
+    state.gameFormat,
+    dir
   );
 
   return createNewSeepGame(state.settings, rng, {
@@ -268,11 +272,12 @@ function completeDealAfterBidPlay(state: SeepState): SeepState {
     sortMode
   );
 
+  const dir = state.settings.turnDirection ?? 'counterClockwise';
   if (state.gameFormat === 'teams2v2') {
-    let cursor = getNextSeat(state.bidderSeat, 'teams2v2');
+    let cursor = getNextSeat(state.bidderSeat, 'teams2v2', dir);
     while (cursor !== state.bidderSeat) {
       hands[cursor] = sortSeepHand(deck.splice(0, 12), sortMode);
-      cursor = getNextSeat(cursor, 'teams2v2');
+      cursor = getNextSeat(cursor, 'teams2v2', dir);
     }
   } else {
     // 1v1: opponent gets 12 now, both players get 12 stored in reserveHands for Half 2
@@ -454,17 +459,18 @@ export function applyMove(
 
   switch (move.kind) {
     case 'capture': {
-      const captured: Card[] = [move.card];
+      const floorPicked: Card[] = [];
       if (move.targetHouseId) {
         const idx = nextFloorHouses.findIndex(
           (h) => h.id === move.targetHouseId
         );
         if (idx >= 0) {
-          captured.push(...nextFloorHouses[idx].cards);
+          floorPicked.push(...nextFloorHouses[idx].cards);
           nextFloorHouses.splice(idx, 1);
         }
       }
-      captured.push(...pullLooseByIds(move.looseCardIds));
+      floorPicked.push(...pullLooseByIds(move.looseCardIds));
+      const captured: Card[] = [move.card, ...floorPicked];
 
       nextCaptured[team].push(...captured);
       nextLastCaptureTeam = team;
@@ -482,6 +488,7 @@ export function applyMove(
         seat,
         type: move.isSeep ? 'seep' : 'capture',
         card: move.card,
+        involvedCards: floorPicked,
         capturedCount: captured.length,
         capturedPoints: pts,
         seepPoints: move.isSeep ? move.seepPoints : undefined,
@@ -509,6 +516,8 @@ export function applyMove(
         type: 'buildHouse',
         card: move.card,
         houseValue: move.houseValue,
+        targetHouseId: newHouse.id,
+        involvedCards: usedLoose,
       };
       break;
     }
@@ -535,6 +544,8 @@ export function applyMove(
           type: 'cementHouse',
           card: move.card,
           houseValue: house.value,
+          targetHouseId: house.id,
+          involvedCards: usedLoose,
         };
       }
       break;
@@ -547,6 +558,7 @@ export function applyMove(
       if (srcIdx >= 0) {
         const [source] = nextFloorHouses.splice(srcIdx, 1);
         const absorbed = pullLooseByIds(move.absorbedLooseCardIds);
+        let resultHouseId: string | undefined;
 
         if (move.mergeIntoHouseId) {
           const target = nextFloorHouses.find(
@@ -562,6 +574,7 @@ export function applyMove(
             if (!teamAlreadyOwns && !target.owners.includes(seat)) {
               target.owners.push(seat);
             }
+            resultHouseId = target.id;
           }
         } else {
           const raisedHouse: FloorHouse = {
@@ -573,6 +586,7 @@ export function applyMove(
             lastActorSeat: seat,
           };
           nextFloorHouses.push(raisedHouse);
+          resultHouseId = raisedHouse.id;
         }
 
         actionEvent = {
@@ -580,7 +594,10 @@ export function applyMove(
           seat,
           type: 'breakHouse',
           card: move.card,
+          prevHouseValue: source.value,
           houseValue: move.newValue,
+          targetHouseId: resultHouseId,
+          involvedCards: absorbed,
         };
       }
       break;
@@ -620,8 +637,9 @@ export function applyMove(
     nextState = completeDealAfterBidPlay(nextState);
   }
 
-  // Advance turn to next seat
-  const nextActive = getNextSeat(seat, nextState.gameFormat);
+  // Advance turn to next seat in configured direction
+  const dir = nextState.settings.turnDirection ?? 'counterClockwise';
+  const nextActive = getNextSeat(seat, nextState.gameFormat, dir);
   nextState = {
     ...nextState,
     activeSeat: nextActive,
@@ -688,8 +706,12 @@ export function updateSeepSettings(
       }
     : state.hands;
 
+  const dir = nextSettings.turnDirection ?? 'counterClockwise';
+  const seats = getSeatsForFormat(state.gameFormat, dir);
+
   return {
     ...state,
+    seats,
     hands,
     settings: nextSettings,
   };

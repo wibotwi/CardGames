@@ -186,7 +186,68 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   })}
                 </View>
 
-                {/* Floor Point Hints Toggle */}
+                {/* Tap for Each Bot Move */}
+                <Text style={styles.label}>{t.settingsTapToAdvance}</Text>
+                <View style={styles.segmented}>
+                  {[
+                    { key: true, label: t.settingsOn },
+                    { key: false, label: t.settingsOff },
+                  ].map((opt) => {
+                    const active =
+                      (settings.tapToAdvanceAi ?? true) === opt.key;
+                    return (
+                      <Pressable
+                        key={String(opt.key)}
+                        onPress={() => onUpdate({ tapToAdvanceAi: opt.key })}
+                        style={[styles.segBtn, active && styles.segBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segText,
+                            active && styles.segTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.hint}>{t.settingsTapToAdvanceDesc}</Text>
+
+                {/* Turn Direction (2v2) */}
+                <Text style={styles.label}>{t.setupTurnDirection}</Text>
+                <View style={styles.segmented}>
+                  {(
+                    [
+                      { key: 'counterClockwise', label: t.turnDirectionCCW },
+                      { key: 'clockwise', label: t.turnDirectionCW },
+                    ] as const
+                  ).map((opt) => {
+                    const active =
+                      (settings.turnDirection ?? 'counterClockwise') ===
+                      opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => onUpdate({ turnDirection: opt.key })}
+                        style={[styles.segBtn, active && styles.segBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segText,
+                            active && styles.segTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {/* Hand Point Hints Toggle */}
                 <Text style={styles.label}>{t.settingsFloorHints}</Text>
                 <View style={styles.segmented}>
                   {[
