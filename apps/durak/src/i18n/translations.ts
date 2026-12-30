@@ -12,6 +12,7 @@ export interface DurakTranslations {
   close: string;
 
   seatNames: Record<Seat, string>;
+  seatNamesAccusative: Record<Seat, string>;
   partnerLabel: string;
   opponentLabel: string;
   formatLabels: Record<DurakGameFormat, string>;
@@ -26,8 +27,12 @@ export interface DurakTranslations {
   roleTaking: string;
   roleOut: string;
   yourAttackLead: string;
+  yourAttackLeadTarget: (targetAcc: string) => string;
+  attackTargetCue: (targetAcc: string) => string;
   yourThrowIn: string;
+  yourThrowInTarget: (targetAcc: string) => string;
   yourThrowInAfterTake: string;
+  yourThrowInAfterTakeTarget: (targetName: string) => string;
   secondChancePartner: string;
   secondChancePartnerTake: string;
   secondChanceOthers: string;
@@ -159,6 +164,13 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
       3: 'Ольга',
       4: 'Максим',
     },
+    seatNamesAccusative: {
+      0: 'Вас',
+      1: 'Ивана',
+      2: 'Бориса',
+      3: 'Ольгу',
+      4: 'Максима',
+    },
     partnerLabel: 'Напарник',
     opponentLabel: 'Соперник',
     formatLabels: {
@@ -185,8 +197,13 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     roleTaking: 'Берёт',
     roleOut: 'Вышел ✓',
     yourAttackLead: 'Ваш ход — атакуйте',
+    yourAttackLeadTarget: (targetAcc) => `Ваш ход — под ${targetAcc}`,
+    attackTargetCue: (targetAcc) => `Ход под ${targetAcc}`,
     yourThrowIn: 'Подкиньте карту или «Бито»',
+    yourThrowInTarget: (targetAcc) => `Подкинуть под ${targetAcc} или «Бито»`,
     yourThrowInAfterTake: 'Соперник берёт — подкиньте или «Отпустить»',
+    yourThrowInAfterTakeTarget: (targetName) =>
+      `${targetName} берёт — подкиньте или «Отпустить»`,
     secondChancePartner: 'Напарник пас — подкиньте или «Бито»',
     secondChancePartnerTake: 'Напарник пас — подкиньте или «Отпустить»',
     secondChanceOthers: 'Остальные пас — подкиньте или «Бито»',
@@ -318,6 +335,13 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
       3: 'Olga',
       4: 'Max',
     },
+    seatNamesAccusative: {
+      0: 'You',
+      1: 'Ivan',
+      2: 'Boris',
+      3: 'Olga',
+      4: 'Max',
+    },
     partnerLabel: 'Partner',
     opponentLabel: 'Opponent',
     formatLabels: {
@@ -344,8 +368,13 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     roleTaking: 'Taking',
     roleOut: 'Out ✓',
     yourAttackLead: 'Your attack — play a card',
+    yourAttackLeadTarget: (targetAcc) => `Your turn — attack ${targetAcc}`,
+    attackTargetCue: (targetAcc) => `Attack ${targetAcc}`,
     yourThrowIn: 'Throw in or tap “Done”',
+    yourThrowInTarget: (targetAcc) => `Throw in vs ${targetAcc} or “Done”`,
     yourThrowInAfterTake: 'Defender takes — throw in or “Finish”',
+    yourThrowInAfterTakeTarget: (targetName) =>
+      `${targetName} takes — throw in or “Finish”`,
     secondChancePartner: 'Partner passed — throw in or “Done”',
     secondChancePartnerTake: 'Partner passed — throw in or “Finish”',
     secondChanceOthers: 'Others passed — throw in or “Done”',

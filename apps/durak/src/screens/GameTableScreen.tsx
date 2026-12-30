@@ -522,6 +522,30 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     outputRange: [1, 0.85, 0],
   });
 
+  const getSeatDirectionArrow = (
+    seat: Seat
+  ): { arrow: string; side: 'left' | 'top' | 'right' } => {
+    if (isThreePlayer) {
+      return seat === 1
+        ? { arrow: '↖', side: 'left' }
+        : { arrow: '↗', side: 'right' };
+    }
+    if (isFivePlayer) {
+      if (seat === 1) return { arrow: '←', side: 'left' };
+      if (seat === 2) return { arrow: '↖', side: 'left' };
+      if (seat === 4) return { arrow: '↗', side: 'right' };
+      return { arrow: '→', side: 'right' };
+    }
+    if (seat === 1) return { arrow: '←', side: 'left' };
+    if (seat === 3) return { arrow: '→', side: 'right' };
+    return { arrow: '↑', side: 'top' };
+  };
+
+  const formatWithDirection = (seat: Seat, text: string): string => {
+    const dir = getSeatDirectionArrow(seat);
+    return dir.side === 'right' ? `${text} ${dir.arrow}` : `${dir.arrow} ${text}`;
+  };
+
   // Calm, informative status banner narration
   let statusText = '';
   let statusAccent = false;
@@ -537,8 +561,16 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     statusText = t.chooseTransferCard;
     statusAccent = true;
   } else if (isHumanAttacking) {
+    const defAcc = t.seatNamesAccusative[state.defenderSeat];
+    const defNom = t.seatNames[state.defenderSeat];
     if (state.table.length === 0) {
-      statusText = t.yourAttackLead;
+      statusText =
+        state.defenderSeat !== 0
+          ? formatWithDirection(
+              state.defenderSeat,
+              t.yourAttackLeadTarget(defAcc)
+            )
+          : t.yourAttackLead;
     } else if (isHumanSecondChance) {
       statusText =
         state.phase === 'throwInAfterTake'
@@ -551,8 +583,12 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     } else {
       statusText =
         state.phase === 'throwInAfterTake'
-          ? t.yourThrowInAfterTake
-          : t.yourThrowIn;
+          ? state.defenderSeat !== 0
+            ? t.yourThrowInAfterTakeTarget(defNom)
+            : t.yourThrowInAfterTake
+          : state.defenderSeat !== 0
+            ? t.yourThrowInTarget(defAcc)
+            : t.yourThrowIn;
     }
     statusAccent = true;
   } else if (isHumanDefending) {
@@ -643,7 +679,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
     if (seat === state.defenderSeat) {
       return {
-        text: state.defenderTaking ? t.roleTaking : t.roleDefend,
+        text: state.defenderTaking ? t.roleTaking : `🛡 ${t.roleDefend}`,
         tone: 'defend',
       };
     }
@@ -663,6 +699,10 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const renderOpponent = (seat: Seat, side: 'top' | 'left' | 'right') => {
     if (!state.seats.includes(seat)) return null;
     const count = state.hands[seat].length;
+    const isDefender =
+      state.phase !== 'gameOver' &&
+      state.phase !== 'boutComplete' &&
+      state.defenderSeat === seat;
     const isThinkingNow =
       (state.phase === 'defend' && state.defenderSeat === seat) ||
       ((state.phase === 'attack' || state.phase === 'throwInAfterTake') &&
@@ -691,8 +731,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         <View
           style={[
             styles.seatBadge,
-            isHighlightedSeat && styles.seatBadgeActive,
             isPartner && styles.seatBadgePartner,
+            isHighlightedSeat && styles.seatBadgeActive,
+            isDefender && styles.seatBadgeDefender,
           ]}
         >
           {isTeams && (
@@ -726,12 +767,14 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               <Text
                 style={[
                   styles.roleChipText,
+                  role.tone === 'defend' && styles.roleChipTextDefend,
                   role.tone === 'transfer' && styles.roleChipTextTransfer,
                   (role.tone === 'pass' || role.tone === 'partnerNone') &&
                     styles.roleChipTextPass,
                   role.tone === 'partnerYes' && styles.roleChipTextPartnerYes,
                 ]}
                 numberOfLines={1}
+                adjustsFontSizeToFit
               >
                 {role.text}
               </Text>
@@ -966,6 +1009,20 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               )}
 
               <View style={styles.battleArena}>
+                {state.table.length === 0 &&
+                  isHumanAttacking &&
+                  state.defenderSeat !== 0 && (
+                    <View style={styles.targetCuePill} pointerEvents="none">
+                      <Text style={styles.targetCueText} numberOfLines={1}>
+                        {formatWithDirection(
+                          state.defenderSeat,
+                          t.attackTargetCue(
+                            t.seatNamesAccusative[state.defenderSeat]
+                          )
+                        )}
+                      </Text>
+                    </View>
+                  )}
                 <Animated.View
                   style={[
                     styles.pairsGrid,
@@ -1544,7 +1601,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   opponentSideWrap: {
-    maxWidth: 66,
+    maxWidth: 74,
   },
   seatBadge: {
     flexDirection: 'row',
@@ -1561,6 +1618,11 @@ const styles = StyleSheet.create({
     borderColor: PALETTE.gold,
     backgroundColor: 'rgba(229, 185, 78, 0.22)',
   },
+  seatBadgeDefender: {
+    borderColor: '#FF7A85',
+    borderWidth: 1.5,
+    backgroundColor: 'rgba(201, 59, 75, 0.34)',
+  },
   seatName: {
     color: PALETTE.textPrimary,
     fontSize: 11.5,
@@ -1572,7 +1634,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   roleChipSlot: {
-    minHeight: 16,
+    minHeight: 18,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1580,10 +1642,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(229, 185, 78, 0.22)',
     borderRadius: 7,
     paddingHorizontal: 6,
-    paddingVertical: 1,
+    paddingVertical: 1.5,
   },
   roleChipDefend: {
-    backgroundColor: 'rgba(217, 67, 79, 0.28)',
+    backgroundColor: '#C93B4B',
+    borderWidth: 1,
+    borderColor: '#FF9AA3',
   },
   roleChipTransfer: {
     backgroundColor: PALETTE.gold,
@@ -1605,6 +1669,10 @@ const styles = StyleSheet.create({
     color: PALETTE.goldSoft,
     fontSize: 9.5,
     fontWeight: '800',
+  },
+  roleChipTextDefend: {
+    color: '#FFF5F6',
+    fontWeight: '900',
   },
   roleChipTextTransfer: {
     color: '#191204',
@@ -1630,6 +1698,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
+  },
+  targetCuePill: {
+    backgroundColor: 'rgba(201, 59, 75, 0.22)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 138, 148, 0.65)',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  targetCueText: {
+    color: '#FFE6E8',
+    fontSize: 13.5,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
   pairsGrid: {
     flexDirection: 'row',
