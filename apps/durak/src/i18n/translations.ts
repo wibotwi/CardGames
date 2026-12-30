@@ -28,7 +28,6 @@ export interface DurakTranslations {
   roleOut: string;
   yourAttackLead: string;
   yourAttackLeadTarget: (targetAcc: string) => string;
-  attackTargetCue: (targetAcc: string) => string;
   yourThrowIn: string;
   yourThrowInTarget: (targetAcc: string) => string;
   yourThrowInAfterTake: string;
@@ -200,7 +199,6 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     roleOut: 'Вышел ✓',
     yourAttackLead: 'Ваш ход — атакуйте',
     yourAttackLeadTarget: (targetAcc) => `Ваш ход — под ${targetAcc}`,
-    attackTargetCue: (targetAcc) => `Ход под ${targetAcc}`,
     yourThrowIn: 'Подкиньте карту или «Бито»',
     yourThrowInTarget: (targetAcc) => `Подкинуть под ${targetAcc} или «Бито»`,
     yourThrowInAfterTake: 'Соперник берёт — подкиньте или «Отпустить»',
@@ -383,7 +381,6 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     roleOut: 'Out ✓',
     yourAttackLead: 'Your attack — play a card',
     yourAttackLeadTarget: (targetAcc) => `Your turn — attack ${targetAcc}`,
-    attackTargetCue: (targetAcc) => `Attack ${targetAcc}`,
     yourThrowIn: 'Throw in or tap “Done”',
     yourThrowInTarget: (targetAcc) => `Throw in vs ${targetAcc} or “Done”`,
     yourThrowInAfterTake: 'Defender takes — throw in or “Finish”',

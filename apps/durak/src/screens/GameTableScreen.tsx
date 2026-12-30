@@ -1020,20 +1020,6 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
               )}
 
               <View style={styles.battleArena}>
-                {state.table.length === 0 &&
-                  isHumanAttacking &&
-                  state.defenderSeat !== 0 && (
-                    <View style={styles.targetCuePill} pointerEvents="none">
-                      <Text style={styles.targetCueText} numberOfLines={1}>
-                        {formatWithDirection(
-                          state.defenderSeat,
-                          t.attackTargetCue(
-                            t.seatNamesAccusative[state.defenderSeat]
-                          )
-                        )}
-                      </Text>
-                    </View>
-                  )}
                 <Animated.View
                   style={[
                     styles.pairsGrid,
@@ -1708,20 +1694,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
-  },
-  targetCuePill: {
-    backgroundColor: 'rgba(201, 59, 75, 0.22)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 138, 148, 0.65)',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-  },
-  targetCueText: {
-    color: '#FFE6E8',
-    fontSize: 13.5,
-    fontWeight: '800',
-    letterSpacing: 0.2,
   },
   pairsGrid: {
     flexDirection: 'row',
