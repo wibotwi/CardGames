@@ -2,7 +2,7 @@
   "expo": {
     "name": "Seep",
     "slug": "seep",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.wibotwi.seep",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#0B3B2B",
         "foregroundImage": "./assets/android-icon-foreground.png",
