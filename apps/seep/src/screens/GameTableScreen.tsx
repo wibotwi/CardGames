@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   LayoutChangeEvent,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,8 +23,10 @@ import {
   AnimatedTableCard,
   CARD_FLIGHT_MS,
   CardBack,
+  getSeatOriginOffset,
   PALETTE,
   PlayingCard,
+  TABLE_SWEEP_MS,
   triggerLightHaptic,
   triggerSelectionHaptic,
   triggerSuccessHaptic,
@@ -56,6 +61,67 @@ const AI_MOVE_DELAY_MS: Record<AiSpeed, number> = {
   relaxed: 1320,
 };
 
+interface StagedCapture {
+  id: number;
+  seat: Seat;
+  move: Extract<SeepMove, { kind: 'capture' }>;
+  stage: 'landed' | 'sweeping';
+}
+
+/**
+ * Smoothly glides a loose floor card upward into a newly built or cemented house stack.
+ */
+const AnimatedHouseJoinCard: React.FC<{
+  index: number;
+  durationMs: number;
+  skipAnimation: boolean;
+  children: React.ReactNode;
+}> = ({ index, durationMs, skipAnimation, children }) => {
+  const effectiveSkip = skipAnimation || durationMs <= 0;
+  const progress = useRef(new Animated.Value(effectiveSkip ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (effectiveSkip) {
+      progress.setValue(1);
+      return;
+    }
+    const anim = Animated.timing(progress, {
+      toValue: 1,
+      duration: durationMs,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    anim.start();
+    return () => anim.stop();
+    // Animate once on mount when card glides into the house
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const startX = (index % 2 === 0 ? -1 : 1) * (24 + index * 12);
+  const translateX = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [startX, 0],
+  });
+  const translateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [64, 0],
+  });
+  const scale = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.92, 1],
+  });
+
+  return (
+    <Animated.View
+      style={{
+        transform: [{ translateX }, { translateY }, { scale }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+};
+
 interface GameTableScreenProps {
   state: SeepState;
   onUpdateState: (updater: (prev: SeepState) => SeepState) => void;
@@ -78,6 +144,12 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const [feltSize, setFeltSize] = useState({ width: 380, height: 480 });
   const [seepBanner, setSeepBanner] = useState<string | null>(null);
   const [ackSeq, setAckSeq] = useState<number>(state.actionSeq);
+  const [stagedCapture, setStagedCapture] = useState<StagedCapture | null>(null);
+
+  const initialMountSeqRef = useRef<number>(state.actionSeq);
+  const stagedIdRef = useRef<number>(1);
+  const captureSweepAnim = useRef(new Animated.Value(0)).current;
+  const isSweepingRef = useRef<boolean>(false);
 
   const layout = useTableLayout();
   const lang = state.settings.language;
@@ -90,30 +162,124 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const isCompactLandscape = layout.isLandscape && !layout.isTablet;
 
   const animationSpeed = state.settings.animationSpeed ?? 'normal';
+  const animationsDisabled = animationSpeed === 'fastest';
   const flightDurationMs = CARD_FLIGHT_MS[animationSpeed];
+  const sweepDurationMs = TABLE_SWEEP_MS[animationSpeed];
 
-  // Reset ackSeq when a fresh deal starts (actionSeq resets to 0)
+  // Reset ackSeq & staged state when a fresh deal starts (actionSeq resets to 0)
   useEffect(() => {
     if (state.actionSeq < ackSeq) {
       setAckSeq(state.actionSeq);
     }
-  }, [state.actionSeq, ackSeq]);
+    if (state.actionSeq === 0) {
+      initialMountSeqRef.current = 0;
+      captureSweepAnim.stopAnimation();
+      captureSweepAnim.setValue(0);
+      isSweepingRef.current = false;
+      setStagedCapture(null);
+    }
+  }, [state.actionSeq, state.dealNumber, ackSeq, captureSweepAnim]);
 
-  // Pause after every bot move when tapToAdvanceAi is enabled so the user can clearly see what happened
-  const awaitingTap =
+  const lastSeepSeqRef = useRef<number>(-1);
+
+  const commitStagedCapture = useCallback(
+    (cap: StagedCapture, expectedSeq: number) => {
+      isSweepingRef.current = false;
+      captureSweepAnim.setValue(0);
+      setStagedCapture(null);
+      setSeepBanner(null);
+      setAckSeq(expectedSeq);
+      if (cap.move.isSeep) {
+        lastSeepSeqRef.current = expectedSeq;
+      }
+      onUpdateState((prev) => applyMove(prev, cap.seat, cap.move));
+    },
+    [captureSweepAnim, onUpdateState]
+  );
+
+  const triggerSweepForStaged = useCallback(
+    (cap: StagedCapture) => {
+      if (isSweepingRef.current) return;
+      isSweepingRef.current = true;
+      const expectedSeq = state.actionSeq + 1;
+      setStagedCapture((prev) =>
+        prev && prev.id === cap.id ? { ...prev, stage: 'sweeping' } : prev
+      );
+      if (sweepDurationMs <= 0) {
+        commitStagedCapture(cap, expectedSeq);
+        return;
+      }
+      captureSweepAnim.setValue(0);
+      Animated.timing(captureSweepAnim, {
+        toValue: 1,
+        duration: sweepDurationMs,
+        easing: Easing.inOut(Easing.cubic),
+        useNativeDriver: Platform.OS !== 'web',
+      }).start(({ finished }) => {
+        if (finished) {
+          commitStagedCapture(cap, expectedSeq);
+        }
+      });
+    },
+    [state.actionSeq, sweepDurationMs, captureSweepAnim, commitStagedCapture]
+  );
+
+  // Pause after every bot move (or on a landed bot capture!) when tapToAdvanceAi is enabled
+  const awaitingBotCaptureTap =
+    tapMode && stagedCapture !== null && stagedCapture.seat !== 0 && stagedCapture.stage === 'landed';
+
+  const awaitingCommittedBotTap =
     tapMode &&
+    stagedCapture === null &&
     state.phase !== 'dealSummary' &&
     state.phase !== 'baaziOver' &&
     state.lastAction !== null &&
     state.lastAction.seat !== 0 &&
     state.lastAction.seq > ackSeq;
 
+  const awaitingTap = awaitingBotCaptureTap || awaitingCommittedBotTap;
+
   const handleTapContinue = useCallback(() => {
-    if (!awaitingTap || !state.lastAction) return;
-    triggerSelectionHaptic();
-    setSeepBanner(null);
-    setAckSeq(state.lastAction.seq);
-  }, [awaitingTap, state.lastAction]);
+    if (awaitingBotCaptureTap && stagedCapture) {
+      triggerSelectionHaptic();
+      triggerSweepForStaged(stagedCapture);
+      return;
+    }
+    if (awaitingCommittedBotTap && state.lastAction) {
+      triggerSelectionHaptic();
+      setSeepBanner(null);
+      setAckSeq(state.lastAction.seq);
+    }
+  }, [
+    awaitingBotCaptureTap,
+    awaitingCommittedBotTap,
+    stagedCapture,
+    state.lastAction,
+    triggerSweepForStaged,
+  ]);
+
+  // Auto-trigger sweep for human captures (after brief landing beat) and for bot captures when tapMode is Off
+  useEffect(() => {
+    if (!stagedCapture || stagedCapture.stage !== 'landed') return;
+    const isBotWaitingForTap = tapMode && stagedCapture.seat !== 0;
+    if (isBotWaitingForTap) return;
+
+    const pauseMs =
+      stagedCapture.seat === 0
+        ? Math.max(200, flightDurationMs + 140)
+        : Math.max(flightDurationMs + 280, AI_MOVE_DELAY_MS[state.settings.aiSpeed]);
+
+    const timer = setTimeout(() => {
+      triggerSweepForStaged(stagedCapture);
+    }, pauseMs);
+    return () => clearTimeout(timer);
+  }, [
+    stagedCapture,
+    tapMode,
+    flightDurationMs,
+    state.settings.aiSpeed,
+    triggerSweepForStaged,
+  ]);
 
   // Track cards already on the floor when opening a resumed game so they don't replay flight
   const initialFloorIdsRef = useRef<Set<string>>(
@@ -142,12 +308,26 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
   }, [state.activeSeat, state.phase, state.cardsPlayedInDeal]);
 
-  // Show celebratory banner only for the current Seep action — never linger into next turn or deal!
-  const lastSeepSeqRef = useRef<number>(-1);
+  // Show celebratory banner during a staged Seep OR a committed Seep (never lingers into next turn/deal!)
   useEffect(() => {
     if (state.actionSeq === 0) {
       lastSeepSeqRef.current = -1;
     }
+
+    if (stagedCapture && stagedCapture.move.isSeep) {
+      const actor = t.seatNames[stagedCapture.seat];
+      setSeepBanner(t.actionSeep(actor, stagedCapture.move.seepPoints));
+      if (stagedCapture.stage === 'landed') {
+        triggerSuccessHaptic();
+      }
+      return;
+    }
+
+    if (stagedCapture) {
+      setSeepBanner(null);
+      return;
+    }
+
     const ev = state.lastAction;
     if (
       !ev ||
@@ -167,17 +347,22 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       triggerSuccessHaptic();
     }
 
-    // While paused waiting for user's tap after a bot Seep, keep the banner until tapped;
-    // otherwise auto-dismiss cleanly after 2.2s.
     if (awaitingTap) return;
     const timer = setTimeout(() => setSeepBanner(null), 2200);
     return () => clearTimeout(timer);
-  }, [state.actionSeq, state.lastAction, state.phase, awaitingTap, t]);
+  }, [
+    state.actionSeq,
+    state.lastAction,
+    state.phase,
+    stagedCapture,
+    awaitingTap,
+    t,
+  ]);
 
-  // AI turn automation (bidding & playing) — respects awaitingTap in step-by-step tap mode
+  // AI turn automation (bidding & playing) — stages captures on the felt before sweeping!
   useEffect(() => {
     if (state.phase === 'dealSummary' || state.phase === 'baaziOver') return;
-    if (awaitingTap) return;
+    if (awaitingTap || stagedCapture !== null) return;
 
     const isAiBid = state.phase === 'bidding' && state.bidderSeat !== 0;
     const isAiPlay =
@@ -186,7 +371,6 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
 
     if (!isAiBid && !isAiPlay) return;
 
-    // In tap mode: brief beat after human's own card (380ms) or instant (60ms) right after user taps!
     const delay = tapMode
       ? state.lastAction?.seat === 0 || state.actionSeq === 0
         ? 360
@@ -194,41 +378,60 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       : AI_MOVE_DELAY_MS[state.settings.aiSpeed];
 
     const timer = setTimeout(() => {
-      onUpdateState((prev) => {
-        if (prev.phase === 'bidding' && prev.bidderSeat !== 0) {
+      if (state.phase === 'bidding' && state.bidderSeat !== 0) {
+        onUpdateState((prev) => {
+          if (prev.phase !== 'bidding' || prev.bidderSeat === 0) return prev;
           const bid = chooseAiBid(prev, prev.bidderSeat);
           return placeBid(prev, prev.bidderSeat, bid);
+        });
+        return;
+      }
+
+      if (
+        (state.phase === 'bidPlay' || state.phase === 'playing') &&
+        state.activeSeat !== 0
+      ) {
+        const seat = state.activeSeat;
+        const move = chooseAiMove(state, seat);
+        if (!move) return;
+
+        // Stage captures so the bot's card flies onto the actual house/cards on the table,
+        // pauses for confirmation, and then sweeps all captured cards to the bot's seat!
+        if (move.kind === 'capture' && (tapMode || !animationsDisabled)) {
+          captureSweepAnim.setValue(0);
+          isSweepingRef.current = false;
+          setStagedCapture({
+            id: stagedIdRef.current++,
+            seat,
+            move,
+            stage: 'landed',
+          });
+          return;
         }
-        if (
-          (prev.phase === 'bidPlay' || prev.phase === 'playing') &&
-          prev.activeSeat !== 0
-        ) {
-          const move = chooseAiMove(prev, prev.activeSeat);
-          if (!move) return prev;
-          return applyMove(prev, prev.activeSeat, move);
-        }
-        return prev;
-      });
+
+        onUpdateState((prev) => applyMove(prev, seat, move));
+      }
     }, delay);
 
     return () => clearTimeout(timer);
   }, [
-    state.phase,
-    state.bidderSeat,
-    state.activeSeat,
-    state.cardsPlayedInDeal,
-    state.actionSeq,
-    state.lastAction?.seat,
-    state.settings.aiSpeed,
+    state,
     tapMode,
     awaitingTap,
+    stagedCapture,
+    animationsDisabled,
+    captureSweepAnim,
     onUpdateState,
   ]);
 
   const isHumanBidding =
-    !awaitingTap && state.phase === 'bidding' && state.bidderSeat === 0;
+    !awaitingTap &&
+    stagedCapture === null &&
+    state.phase === 'bidding' &&
+    state.bidderSeat === 0;
   const isHumanPlaying =
     !awaitingTap &&
+    stagedCapture === null &&
     (state.phase === 'bidPlay' || state.phase === 'playing') &&
     state.activeSeat === 0;
 
@@ -305,9 +508,23 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         triggerLightHaptic();
       }
       setSelectedCardId(null);
+
+      // Animate human captures onto the target cards and then smoothly sweep to Seat 0!
+      if (move.kind === 'capture' && !animationsDisabled) {
+        captureSweepAnim.setValue(0);
+        isSweepingRef.current = false;
+        setStagedCapture({
+          id: stagedIdRef.current++,
+          seat: 0,
+          move,
+          stage: 'landed',
+        });
+        return;
+      }
+
       onUpdateState((prev) => applyMove(prev, 0, move));
     },
-    [isHumanPlaying, onUpdateState]
+    [isHumanPlaying, animationsDisabled, captureSweepAnim, onUpdateState]
   );
 
   const handleCardPress = useCallback(
@@ -508,7 +725,40 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
   }, [state.lastAction, t, formatCardShort]);
 
+  const stagedCaptureText = useMemo(() => {
+    if (!stagedCapture) return '';
+    const { seat, move } = stagedCapture;
+    const actor = t.seatNames[seat];
+    if (move.isSeep) {
+      return t.actionSeep(actor, move.seepPoints);
+    }
+    const targetHouse = move.targetHouseId
+      ? houseMap.get(move.targetHouseId)
+      : null;
+    const looseCards = move.looseCardIds
+      .map((id) => looseCardMap.get(id))
+      .filter((c): c is Card => Boolean(c));
+    const allCards = [
+      move.card,
+      ...(targetHouse ? targetHouse.cards : []),
+      ...looseCards,
+    ];
+    return t.actionCapture(
+      actor,
+      formatCardShort(move.card),
+      allCards.length,
+      sumCardPoints(allCards)
+    );
+  }, [stagedCapture, houseMap, looseCardMap, formatCardShort, t]);
+
   const statusPillInfo = useMemo(() => {
+    if (stagedCapture && stagedCaptureText) {
+      return {
+        text: stagedCaptureText,
+        subText: awaitingBotCaptureTap ? t.tapToContinueHint : null,
+        accent: true,
+      };
+    }
     if (awaitingTap && lastActionText) {
       return {
         text: lastActionText,
@@ -546,6 +796,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       accent: false,
     };
   }, [
+    stagedCapture,
+    stagedCaptureText,
+    awaitingBotCaptureTap,
     awaitingTap,
     state.phase,
     state.bidderSeat,
@@ -556,6 +809,44 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     lastActionText,
     t,
   ]);
+
+  // Sweep-to-seat animated transform for all cards participating in a staged capture
+  const sweepOrigin = useMemo(
+    () =>
+      getSeatOriginOffset(
+        stagedCapture?.seat ?? 0,
+        state.seats.length,
+        feltSize.width,
+        feltSize.height
+      ),
+    [stagedCapture?.seat, state.seats.length, feltSize.width, feltSize.height]
+  );
+
+  const sweepTranslateX = captureSweepAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, sweepOrigin.x],
+  });
+  const sweepTranslateY = captureSweepAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-6, sweepOrigin.y],
+  });
+  const sweepScale = captureSweepAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1.04, 0.45],
+  });
+  const sweepOpacity = captureSweepAnim.interpolate({
+    inputRange: [0, 0.78, 1],
+    outputRange: [1, 0.85, 0],
+  });
+  const stagedSweepAnimatedStyle = {
+    opacity: sweepOpacity,
+    zIndex: 25,
+    transform: [
+      { translateX: sweepTranslateX },
+      { translateY: sweepTranslateY },
+      { scale: sweepScale },
+    ],
+  };
 
   const getHouseOwnerBadge = (house: FloorHouse): string => {
     const hasA = house.owners.some((s) =>
@@ -600,8 +891,14 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
   };
 
-  // Generous Durak/Kozel hand card sizing & graceful fan
-  const humanHand = state.hands[0];
+  // Generous Durak/Kozel hand card sizing & graceful fan (hide card currently flying onto table!)
+  const humanHand = useMemo(
+    () =>
+      stagedCapture && stagedCapture.seat === 0
+        ? state.hands[0].filter((c) => c.id !== stagedCapture.move.card.id)
+        : state.hands[0],
+    [state.hands, stagedCapture]
+  );
   const handCardW = isCompactLandscape
     ? Math.max(48, Math.round(layout.handCardWidth * 0.94))
     : layout.handCardWidth;
@@ -619,11 +916,14 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     return clampedStep - handCardW;
   }, [humanHand.length, usableHandW, handCardW]);
 
-  const floorCardW = Math.round(
-    isCompactLandscape
-      ? Math.min(50, layout.trickCardWidth * 0.88)
-      : Math.min(68, layout.trickCardWidth * 0.94)
-  );
+  const floorCardDensity =
+    state.floorLoose.length + state.floorHouses.length * 2;
+  const baseFloorCardW = isCompactLandscape
+    ? Math.min(48, layout.trickCardWidth * 0.84)
+    : Math.min(68, layout.trickCardWidth * 0.94);
+  const densityFactor =
+    floorCardDensity > 13 ? 0.78 : floorCardDensity > 9 ? 0.88 : 1;
+  const floorCardW = Math.max(42, Math.round(baseFloorCardW * densityFactor));
   const floorCardH = Math.round(floorCardW * 1.42);
   const houseCardW = Math.round(floorCardW * 0.92);
   const houseCardH = Math.round(houseCardW * 1.42);
@@ -643,13 +943,19 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const renderOpponent = (seat: Seat, side: 'top' | 'left' | 'right') => {
     const isSide = side !== 'top';
     const isPartner = isTeams && seat === 2;
-    const isActive = awaitingTap
-      ? state.lastAction?.seat === seat
-      : (state.phase === 'bidding' && state.bidderSeat === seat) ||
-        ((state.phase === 'bidPlay' || state.phase === 'playing') &&
-          state.activeSeat === seat);
+    const isActive = stagedCapture
+      ? stagedCapture.seat === seat
+      : awaitingTap
+        ? state.lastAction?.seat === seat
+        : (state.phase === 'bidding' && state.bidderSeat === seat) ||
+          ((state.phase === 'bidPlay' || state.phase === 'playing') &&
+            state.activeSeat === seat);
     const isDealer = state.dealerSeat === seat;
-    const count = state.hands[seat].length;
+    const rawCount = state.hands[seat].length;
+    const count =
+      stagedCapture && stagedCapture.seat === seat
+        ? Math.max(0, rawCount - 1)
+        : rawCount;
     const visibleBacks = Math.min(count, isSide ? 6 : 8);
 
     return (
@@ -885,56 +1191,68 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                   </View>
                 </View>
               ) : (
-                <ScrollView
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.floorScrollContent}
-                >
+                <View style={styles.floorScrollContent}>
                   {/* HOUSES: Pure grouped card stacks directly on the felt with only a tiny corner star */}
                   {state.floorHouses.length > 0 && (
                     <View style={styles.housesRow}>
                       {state.floorHouses.map((house) => {
                         const isTarget = highlightedHouseIds.has(house.id);
+                        const isStagedCapturedHouse =
+                          stagedCapture?.move.targetHouseId === house.id;
+                        const isFreshHouseAction =
+                          !stagedCapture &&
+                          state.lastAction !== null &&
+                          state.lastAction.seq > initialMountSeqRef.current &&
+                          state.lastAction.targetHouseId === house.id &&
+                          (state.lastAction.type === 'buildHouse' ||
+                            state.lastAction.type === 'cementHouse' ||
+                            state.lastAction.type === 'breakHouse');
                         const isLatestHouse =
-                          awaitingTap &&
+                          awaitingCommittedBotTap &&
                           state.lastAction?.targetHouseId === house.id;
+                        const involvedIdSet = isFreshHouseAction
+                          ? new Set(
+                              (state.lastAction?.involvedCards ?? []).map(
+                                (c) => c.id
+                              )
+                            )
+                          : null;
                         const starColors = getHouseOwnerStarColors(house);
                         const visibleCards = house.cards.slice(-4);
                         return (
-                          <Pressable
+                          <Animated.View
                             key={house.id}
-                            onPress={() => {
-                              triggerSelectionHaptic();
-                              setInspectedHouseId(house.id);
-                            }}
-                            style={({ pressed }) => [
-                              styles.houseGroup,
-                              pressed && { opacity: 0.9 },
-                            ]}
+                            style={
+                              isStagedCapturedHouse
+                                ? stagedSweepAnimatedStyle
+                                : undefined
+                            }
                           >
-                            <View style={styles.houseCardStack}>
-                              {visibleCards.map((c, idx) => {
-                                const isTop = idx === visibleCards.length - 1;
-                                // Physical real-life cue: cemented (Pukka) house has a slight crossed top angle
-                                const cardRotate = house.cemented
-                                  ? idx % 2 === 0
-                                    ? -4
-                                    : 5
-                                  : (idx - (visibleCards.length - 1) / 2) * 2;
-                                return (
-                                  <View
-                                    key={c.id}
-                                    style={{
-                                      marginLeft:
-                                        idx === 0
-                                          ? 0
-                                          : -Math.round(houseCardW * 0.58),
-                                      marginTop: idx * 2,
-                                      zIndex: idx + 1,
-                                      transform: [
-                                        { rotate: `${cardRotate}deg` },
-                                      ],
-                                    }}
-                                  >
+                            <Pressable
+                              onPress={() => {
+                                triggerSelectionHaptic();
+                                setInspectedHouseId(house.id);
+                              }}
+                              style={({ pressed }) => [
+                                styles.houseGroup,
+                                pressed && { opacity: 0.9 },
+                              ]}
+                            >
+                              <View style={styles.houseCardStack}>
+                                {visibleCards.map((c, idx) => {
+                                  const isTop = idx === visibleCards.length - 1;
+                                  const cardRotate = house.cemented
+                                    ? idx % 2 === 0
+                                      ? -4
+                                      : 5
+                                    : (idx - (visibleCards.length - 1) / 2) * 2;
+                                  const isPlayedJoinCard =
+                                    isFreshHouseAction &&
+                                    state.lastAction?.card?.id === c.id;
+                                  const isFloorJoinCard =
+                                    Boolean(involvedIdSet?.has(c.id));
+
+                                  const cardNode = (
                                     <PlayingCard
                                       card={c}
                                       width={houseCardW}
@@ -942,35 +1260,110 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                                       faceStyle={faceStyle}
                                       language={lang}
                                       highlighted={
-                                        (isTarget || isLatestHouse) && isTop
+                                        isStagedCapturedHouse ||
+                                        ((isTarget || isLatestHouse) && isTop)
                                       }
                                     />
-                                  </View>
-                                );
-                              })}
-                            </View>
+                                  );
 
-                            {/* Minimal corner icon(s) indicating Mine / Partner's / Opponent's house */}
-                            <View
-                              style={[
-                                styles.houseOwnerPin,
-                                house.cemented && styles.houseOwnerPinCemented,
-                              ]}
-                              pointerEvents="none"
-                            >
-                              {starColors.map((col, idx) => (
-                                <Text
-                                  key={idx}
-                                  style={[
-                                    styles.houseOwnerStar,
-                                    { color: col },
-                                  ]}
+                                  return (
+                                    <View
+                                      key={c.id}
+                                      style={{
+                                        marginLeft:
+                                          idx === 0
+                                            ? 0
+                                            : -Math.round(houseCardW * 0.58),
+                                        marginTop: idx * 2,
+                                        zIndex: idx + 1,
+                                        transform: isPlayedJoinCard
+                                          ? undefined
+                                          : [{ rotate: `${cardRotate}deg` }],
+                                      }}
+                                    >
+                                      {isPlayedJoinCard && state.lastAction ? (
+                                        <AnimatedTableCard
+                                          key={`house_play_${state.lastAction.seq}_${c.id}`}
+                                          fromSeat={state.lastAction.seat}
+                                          playerCount={state.seats.length}
+                                          feltWidth={feltSize.width}
+                                          feltHeight={feltSize.height}
+                                          durationMs={flightDurationMs}
+                                          landedRotateDeg={cardRotate}
+                                          skipAnimation={animationsDisabled}
+                                          isLatest
+                                        >
+                                          {cardNode}
+                                        </AnimatedTableCard>
+                                      ) : isFloorJoinCard && state.lastAction ? (
+                                        <AnimatedHouseJoinCard
+                                          key={`house_join_${state.lastAction.seq}_${c.id}`}
+                                          index={idx}
+                                          durationMs={flightDurationMs}
+                                          skipAnimation={animationsDisabled}
+                                        >
+                                          {cardNode}
+                                        </AnimatedHouseJoinCard>
+                                      ) : (
+                                        cardNode
+                                      )}
+                                    </View>
+                                  );
+                                })}
+                              </View>
+
+                              {/* Capturing card flying from player's hand & landing right on top of the house */}
+                              {isStagedCapturedHouse && stagedCapture && (
+                                <View
+                                  style={styles.capturedCardOverlay}
+                                  pointerEvents="none"
                                 >
-                                  ★
-                                </Text>
-                              ))}
-                            </View>
-                          </Pressable>
+                                  <AnimatedTableCard
+                                    key={`cap_${stagedCapture.id}`}
+                                    fromSeat={stagedCapture.seat}
+                                    playerCount={state.seats.length}
+                                    feltWidth={feltSize.width}
+                                    feltHeight={feltSize.height}
+                                    durationMs={flightDurationMs}
+                                    landedRotateDeg={7}
+                                    skipAnimation={animationsDisabled}
+                                    isLatest
+                                  >
+                                    <PlayingCard
+                                      card={stagedCapture.move.card}
+                                      width={houseCardW}
+                                      height={houseCardH}
+                                      faceStyle={faceStyle}
+                                      language={lang}
+                                      highlighted
+                                    />
+                                  </AnimatedTableCard>
+                                </View>
+                              )}
+
+                              {/* Minimal corner icon(s) indicating Mine / Partner's / Opponent's house */}
+                              <View
+                                style={[
+                                  styles.houseOwnerPin,
+                                  house.cemented &&
+                                    styles.houseOwnerPinCemented,
+                                ]}
+                                pointerEvents="none"
+                              >
+                                {starColors.map((col, idx) => (
+                                  <Text
+                                    key={idx}
+                                    style={[
+                                      styles.houseOwnerStar,
+                                      { color: col },
+                                    ]}
+                                  >
+                                    ★
+                                  </Text>
+                                ))}
+                              </View>
+                            </Pressable>
+                          </Animated.View>
                         );
                       })}
                     </View>
@@ -982,11 +1375,24 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                       {state.floorLoose.map((entry, idx) => {
                         const c = entry.card;
                         const isTarget = highlightedLooseIds.has(c.id);
+                        const isStagedCapturedLoose = Boolean(
+                          stagedCapture?.move.looseCardIds.includes(c.id)
+                        );
+                        const isCaptureLandingAnchor =
+                          stagedCapture !== null &&
+                          stagedCapture.move.targetHouseId === null &&
+                          stagedCapture.move.looseCardIds[0] === c.id;
                         const skipAnim =
                           entry.playedBy === null ||
                           initialFloorIdsRef.current.has(c.id);
                         return (
-                          <View key={c.id} style={styles.looseCardSlot}>
+                          <Animated.View
+                            key={c.id}
+                            style={[
+                              styles.looseCardSlot,
+                              isStagedCapturedLoose && stagedSweepAnimatedStyle,
+                            ]}
+                          >
                             <AnimatedTableCard
                               fromSeat={entry.playedBy ?? 2}
                               playerCount={state.seats.length}
@@ -995,7 +1401,10 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                               durationMs={flightDurationMs}
                               landedRotateDeg={((idx % 3) - 1) * 2.2}
                               skipAnimation={skipAnim}
-                              isLatest={state.lastAction?.card?.id === c.id}
+                              isLatest={
+                                !stagedCapture &&
+                                state.lastAction?.card?.id === c.id
+                              }
                             >
                               <PlayingCard
                                 card={c}
@@ -1003,64 +1412,49 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                                 height={floorCardH}
                                 faceStyle={faceStyle}
                                 language={lang}
-                                highlighted={isTarget}
+                                highlighted={isTarget || isStagedCapturedLoose}
                               />
                             </AnimatedTableCard>
-                          </View>
+
+                            {/* Capturing card flying from player's hand & landing right on top of the captured card */}
+                            {isCaptureLandingAnchor && stagedCapture && (
+                              <View
+                                style={styles.capturedCardOverlay}
+                                pointerEvents="none"
+                              >
+                                <AnimatedTableCard
+                                  key={`cap_${stagedCapture.id}`}
+                                  fromSeat={stagedCapture.seat}
+                                  playerCount={state.seats.length}
+                                  feltWidth={feltSize.width}
+                                  feltHeight={feltSize.height}
+                                  durationMs={flightDurationMs}
+                                  landedRotateDeg={7}
+                                  skipAnimation={animationsDisabled}
+                                  isLatest
+                                >
+                                  <PlayingCard
+                                    card={stagedCapture.move.card}
+                                    width={floorCardW}
+                                    height={floorCardH}
+                                    faceStyle={faceStyle}
+                                    language={lang}
+                                    highlighted
+                                  />
+                                </AnimatedTableCard>
+                              </View>
+                            )}
+                          </Animated.View>
                         );
                       })}
                     </View>
                   )}
-                </ScrollView>
+                </View>
               )}
             </View>
 
             {/* BOTTOM CONTROLS INSIDE FELT (matches Durak & Kozel!) */}
             <View style={styles.bottomControls}>
-              {/* When a bot just captured cards, briefly show the played card + picked floor cards so nothing disappears invisibly */}
-              {awaitingTap &&
-                state.lastAction &&
-                (state.lastAction.type === 'capture' ||
-                  state.lastAction.type === 'seep') &&
-                state.lastAction.card && (
-                  <View style={styles.capturePreviewStrip} pointerEvents="none">
-                    <PlayingCard
-                      card={state.lastAction.card}
-                      width={38}
-                      height={54}
-                      faceStyle={faceStyle}
-                      language={lang}
-                      highlighted
-                    />
-                    <Text style={styles.captureArrow}>→</Text>
-                    <View style={styles.capturePickedRow}>
-                      {(state.lastAction.involvedCards ?? []).map((c, idx) => (
-                        <View
-                          key={c.id}
-                          style={{
-                            marginLeft:
-                              idx === 0
-                                ? 0
-                                : (state.lastAction?.involvedCards?.length ??
-                                      0) > 4
-                                  ? -16
-                                  : -8,
-                            zIndex: idx + 1,
-                          }}
-                        >
-                          <PlayingCard
-                            card={c}
-                            width={38}
-                            height={54}
-                            faceStyle={faceStyle}
-                            language={lang}
-                          />
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                )}
-
               {isHumanBidding ? (
                 <View style={styles.bidPanel}>
                   <Text style={styles.bidPanelTitle}>{t.bidPromptTitle}</Text>
@@ -1160,7 +1554,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                   ]}
                 >
                   <View style={styles.statusPillTopRow}>
-                    {state.dealerSeat === 0 && !awaitingTap && (
+                    {state.dealerSeat === 0 && !awaitingTap && !stagedCapture && (
                       <View style={styles.dealerDot}>
                         <Text style={styles.dealerDotText}>D</Text>
                       </View>
@@ -1589,7 +1983,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
     alignSelf: 'stretch',
-    zIndex: 4,
+    zIndex: 9,
+    overflow: 'visible',
   },
   floorArenaWithSides: {
     paddingHorizontal: 38,
@@ -1606,11 +2001,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   floorScrollContent: {
-    flexGrow: 1,
+    flex: 1,
+    width: '100%',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 18,
-    paddingVertical: 10,
+    gap: 16,
+    paddingVertical: 8,
+    overflow: 'visible',
   },
   housesRow: {
     flexDirection: 'row',
@@ -1618,16 +2015,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 20,
+    overflow: 'visible',
   },
   houseGroup: {
     position: 'relative',
     paddingTop: 6,
     paddingRight: 6,
+    overflow: 'visible',
   },
   houseCardStack: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
   },
   houseOwnerPin: {
     position: 'absolute',
@@ -1663,10 +2063,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 10,
+    overflow: 'visible',
   },
   looseCardSlot: {
+    position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
+  },
+  capturedCardOverlay: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    zIndex: 35,
+    elevation: 10,
   },
   bottomControls: {
     flexGrow: 0,
@@ -1688,28 +2098,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     zIndex: 80,
-  },
-  capturePreviewStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(5, 22, 16, 0.88)',
-    borderWidth: 1,
-    borderColor: 'rgba(229, 185, 78, 0.5)',
-    borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    maxWidth: '94%',
-  },
-  captureArrow: {
-    color: PALETTE.goldSoft,
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  capturePickedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
   },
   statusPill: {
     alignItems: 'center',

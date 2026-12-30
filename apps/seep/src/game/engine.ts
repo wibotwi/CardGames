@@ -504,7 +504,7 @@ export function applyMove(
       const newHouse: FloorHouse = {
         id: `house_${nextHouseSeq++}`,
         value: move.houseValue,
-        cards: [move.card, ...usedLoose],
+        cards: [...usedLoose, move.card],
         cemented: move.willCement,
         owners: [seat],
         lastActorSeat: seat,
@@ -529,7 +529,7 @@ export function applyMove(
       ]);
       const house = nextFloorHouses.find((h) => h.id === move.targetHouseId);
       if (house) {
-        house.cards.push(move.card, ...usedLoose);
+        house.cards.push(...usedLoose, move.card);
         house.cemented = true;
         house.lastActorSeat = seat;
         const teamAlreadyOwns = house.owners.some((o) =>
@@ -565,7 +565,7 @@ export function applyMove(
             (h) => h.id === move.mergeIntoHouseId
           );
           if (target) {
-            target.cards.push(...source.cards, move.card, ...absorbed);
+            target.cards.push(...source.cards, ...absorbed, move.card);
             target.cemented = true;
             target.lastActorSeat = seat;
             const teamAlreadyOwns = target.owners.some((o) =>
@@ -580,7 +580,7 @@ export function applyMove(
           const raisedHouse: FloorHouse = {
             id: `house_${nextHouseSeq++}`,
             value: move.newValue,
-            cards: [...source.cards, move.card, ...absorbed],
+            cards: [...source.cards, ...absorbed, move.card],
             cemented: move.willCement,
             owners: [seat],
             lastActorSeat: seat,
@@ -597,7 +597,9 @@ export function applyMove(
           prevHouseValue: source.value,
           houseValue: move.newValue,
           targetHouseId: resultHouseId,
-          involvedCards: absorbed,
+          involvedCards: move.mergeIntoHouseId
+            ? [...source.cards, ...absorbed]
+            : absorbed,
         };
       }
       break;
