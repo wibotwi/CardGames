@@ -111,6 +111,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const handleTapContinue = useCallback(() => {
     if (!awaitingTap || !state.lastAction) return;
     triggerSelectionHaptic();
+    setSeepBanner(null);
     setAckSeq(state.lastAction.seq);
   }, [awaitingTap, state.lastAction]);
 
@@ -132,21 +133,46 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   // Clear selection whenever turn or phase changes
   useEffect(() => {
     setSelectedCardId(null);
+    if (
+      state.phase === 'bidding' ||
+      state.phase === 'dealSummary' ||
+      state.phase === 'baaziOver'
+    ) {
+      setInspectedHouseId(null);
+    }
   }, [state.activeSeat, state.phase, state.cardsPlayedInDeal]);
 
-  // Show celebratory banner briefly whenever someone scores a Seep
+  // Show celebratory banner only for the current Seep action — never linger into next turn or deal!
   const lastSeepSeqRef = useRef<number>(-1);
   useEffect(() => {
+    if (state.actionSeq === 0) {
+      lastSeepSeqRef.current = -1;
+    }
     const ev = state.lastAction;
-    if (ev && ev.type === 'seep' && ev.seq !== lastSeepSeqRef.current) {
+    if (
+      !ev ||
+      ev.type !== 'seep' ||
+      state.phase === 'dealSummary' ||
+      state.phase === 'baaziOver' ||
+      state.phase === 'bidding'
+    ) {
+      setSeepBanner(null);
+      return;
+    }
+
+    if (ev.seq !== lastSeepSeqRef.current) {
       lastSeepSeqRef.current = ev.seq;
       const actor = t.seatNames[ev.seat];
       setSeepBanner(t.actionSeep(actor, ev.seepPoints ?? 50));
       triggerSuccessHaptic();
-      const timer = setTimeout(() => setSeepBanner(null), 2200);
-      return () => clearTimeout(timer);
     }
-  }, [state.lastAction, t]);
+
+    // While paused waiting for user's tap after a bot Seep, keep the banner until tapped;
+    // otherwise auto-dismiss cleanly after 2.2s.
+    if (awaitingTap) return;
+    const timer = setTimeout(() => setSeepBanner(null), 2200);
+    return () => clearTimeout(timer);
+  }, [state.actionSeq, state.lastAction, state.phase, awaitingTap, t]);
 
   // AI turn automation (bidding & playing) — respects awaitingTap in step-by-step tap mode
   useEffect(() => {
