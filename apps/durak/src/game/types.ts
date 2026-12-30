@@ -54,6 +54,8 @@ export interface DurakSettings {
   language: Language;
   /** Russian suit name for ♣: 'trefy' (Трефы) or 'kresti' (Крести) */
   clubsNaming: ClubsNaming;
+  /** Enable or disable haptic vibration feedback */
+  vibrationEnabled: boolean;
 }
 
 export interface TablePair {

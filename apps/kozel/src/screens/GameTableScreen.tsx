@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -16,6 +15,7 @@ import {
   CARD_FLIGHT_MS,
   getSeatOriginOffset,
   TABLE_SWEEP_MS,
+  triggerLightHaptic,
 } from '@card-games/ui';
 import { CardBack, PlayingCard } from '../components/PlayingCard';
 import { RoundSummaryModal } from '../components/RoundSummaryModal';
@@ -97,12 +97,6 @@ const SUIT_GLYPH: Record<Suit, string> = {
 
 function isRedSuit(suit: Suit): boolean {
   return suit === 'hearts' || suit === 'diamonds';
-}
-
-function triggerLightHaptic(): void {
-  if (Platform.OS === 'ios' || Platform.OS === 'android') {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-  }
 }
 
 interface GameTableScreenProps {

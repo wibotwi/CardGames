@@ -33,6 +33,7 @@ export const DEFAULT_SEEP_SETTINGS: SeepSettings = {
   cardBackStyle: 'crimson',
   language: 'en',
   clubsNaming: 'trefy',
+  vibrationEnabled: true,
 };
 
 export const HOUSE_VALUES: HouseValue[] = [9, 10, 11, 12, 13];

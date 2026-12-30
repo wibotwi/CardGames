@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { PALETTE } from '@card-games/ui';
+import { PALETTE, setHapticsEnabled } from '@card-games/ui';
 import { NewGameSetupModal } from './src/components/NewGameSetupModal';
 import { RulesModal } from './src/components/RulesModal';
 import { SettingsModal } from './src/components/SettingsModal';
@@ -42,6 +42,10 @@ export default function App() {
   const recordedGameRef = useRef<string | null>(null);
 
   useEffect(() => {
+    setHapticsEnabled(settings.vibrationEnabled ?? true);
+  }, [settings.vibrationEnabled]);
+
+  useEffect(() => {
     let active = true;
     (async () => {
       const [storedSettings, storedGame, storedHistory] = await Promise.all([
@@ -60,6 +64,7 @@ export default function App() {
             animationSpeed: storedSettings.animationSpeed,
             language: storedSettings.language,
             clubsNaming: storedSettings.clubsNaming,
+            vibrationEnabled: storedSettings.vibrationEnabled,
           })
         );
       }

@@ -28,6 +28,9 @@ import {
   PALETTE,
   PlayingCard,
   SETTINGS_SUBMENU_STRINGS,
+  setHapticsEnabled,
+  triggerSelectionHaptic,
+  VIBRATION_STRINGS,
 } from '@card-games/ui';
 import {
   BotSeat,
@@ -354,6 +357,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     )}
                   </>
                 )}
+
+                <Text style={styles.label}>
+                  {VIBRATION_STRINGS[settings.language].label}
+                </Text>
+                <View style={styles.segmented}>
+                  {[
+                    { key: true, label: VIBRATION_STRINGS[settings.language].on },
+                    { key: false, label: VIBRATION_STRINGS[settings.language].off },
+                  ].map((item) => {
+                    const active = (settings.vibrationEnabled ?? true) === item.key;
+                    return (
+                      <Pressable
+                        key={String(item.key)}
+                        onPress={() => {
+                          setHapticsEnabled(item.key);
+                          if (item.key) triggerSelectionHaptic();
+                          onUpdate({ vibrationEnabled: item.key });
+                        }}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
 
                 <Text style={styles.label}>{t.settingLanguage}</Text>
                 <View style={styles.segmented}>

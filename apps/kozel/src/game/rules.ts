@@ -54,6 +54,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cardBackStyle: 'crimson',
   language: 'ru',
   clubsNaming: 'trefy',
+  vibrationEnabled: true,
 };
 
 export const CARD_POINTS: Record<Rank, number> = {

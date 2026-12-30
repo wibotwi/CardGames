@@ -109,17 +109,7 @@ export const ScoreboardBar: React.FC<ScoreboardBarProps> = ({
         { maxWidth: layout.tableMaxWidth },
       ]}
     >
-      {/* Left: Menu icon */}
-      <Pressable
-        onPress={onBackToMenu}
-        style={[styles.iconBtn, slimLandscape && styles.iconBtnSlim]}
-        hitSlop={6}
-        accessibilityLabel={t.backToMenuBtn}
-      >
-        <Text style={styles.menuBtnText}>☰</Text>
-      </Pressable>
-
-      {/* Center: Equal 50/50 Team Scorecards */}
+      {/* Left/Center: Equal 50/50 Team Scorecards */}
       <View style={styles.teamsCluster}>
         {renderTeamCard(
           'A',
@@ -139,24 +129,49 @@ export const ScoreboardBar: React.FC<ScoreboardBarProps> = ({
         )}
       </View>
 
-      {/* Right: Finish flag icon + Settings gear icon */}
+      {/* Right: Finish flag + stacked Menu/Settings column */}
       <View style={styles.rightActions}>
         <Pressable
           onPress={onEndGame}
-          style={[styles.iconBtn, styles.finishBtn, slimLandscape && styles.iconBtnSlim]}
+          style={[
+            styles.iconBtn,
+            styles.finishBtn,
+            slimLandscape && styles.iconBtnSlim,
+          ]}
           hitSlop={6}
           accessibilityLabel={t.endGameBtn}
         >
           <Text style={styles.finishIcon}>🏁</Text>
         </Pressable>
-        <Pressable
-          onPress={onOpenSettings}
-          style={[styles.iconBtn, slimLandscape && styles.iconBtnSlim]}
-          hitSlop={6}
-          accessibilityLabel={t.settings}
+        <View
+          style={[
+            styles.stackedBtns,
+            slimLandscape && styles.stackedBtnsSlim,
+          ]}
         >
-          <Text style={styles.iconBtnText}>⚙</Text>
-        </Pressable>
+          <Pressable
+            onPress={onBackToMenu}
+            style={[
+              styles.stackIconBtn,
+              slimLandscape && styles.iconBtnSlim,
+            ]}
+            hitSlop={{ top: 6, right: 6, bottom: 2, left: 4 }}
+            accessibilityLabel={t.backToMenuBtn}
+          >
+            <Text style={styles.menuBtnText}>☰</Text>
+          </Pressable>
+          <Pressable
+            onPress={onOpenSettings}
+            style={[
+              styles.stackIconBtn,
+              slimLandscape && styles.iconBtnSlim,
+            ]}
+            hitSlop={{ top: 2, right: 6, bottom: 6, left: 4 }}
+            accessibilityLabel={t.settings}
+          >
+            <Text style={styles.iconBtnText}>⚙</Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -287,13 +302,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
+  stackedBtns: {
+    flexDirection: 'column',
+    gap: 4,
+  },
+  stackedBtnsSlim: {
+    flexDirection: 'row',
+    gap: 4,
+  },
   iconBtn: {
     backgroundColor: PALETTE.surfaceDark,
     borderWidth: 1,
     borderColor: PALETTE.surfaceBorder,
     borderRadius: 10,
-    width: 34,
-    height: 38,
+    width: 32,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stackIconBtn: {
+    backgroundColor: PALETTE.surfaceDark,
+    borderWidth: 1,
+    borderColor: PALETTE.surfaceBorder,
+    borderRadius: 8,
+    width: 32,
+    height: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -304,13 +337,15 @@ const styles = StyleSheet.create({
   },
   menuBtnText: {
     color: PALETTE.goldSoft,
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: '800',
+    lineHeight: 15,
   },
   iconBtnText: {
     color: PALETTE.textPrimary,
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '700',
+    lineHeight: 15,
   },
   finishBtn: {
     borderColor: 'rgba(229, 185, 78, 0.45)',

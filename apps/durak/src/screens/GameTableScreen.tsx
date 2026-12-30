@@ -943,12 +943,8 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       edges={isCompactLandscape ? ['left', 'right'] : ['top', 'bottom', 'left', 'right']}
     >
       <View style={[styles.root, { maxWidth: layout.tableMaxWidth }]}>
-        {/* Clean 1-row Top HUD */}
+        {/* Clean Top HUD with stacked Menu/Settings on the right */}
         <View style={[styles.topBar, isCompactLandscape && styles.topBarCompact]}>
-          <Pressable onPress={onBackToMenu} style={styles.iconBtn} hitSlop={8}>
-            <Text style={styles.iconBtnText}>☰</Text>
-          </Pressable>
-
           <View style={styles.hudCenterPill}>
             {isTeams && (
               <>
@@ -956,7 +952,9 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                 <Text style={styles.hudSep}>·</Text>
               </>
             )}
-            <Text style={styles.hudModeText}>{t.modeLabels[state.settings.mode]}</Text>
+            <Text style={styles.hudModeText} numberOfLines={1}>
+              {t.modeLabels[state.settings.mode]}
+            </Text>
             <Text style={styles.hudSep}>·</Text>
             <Text
               style={[
@@ -974,9 +972,22 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             </Text>
           </View>
 
-          <Pressable onPress={() => setSettingsOpen(true)} style={styles.iconBtn} hitSlop={8}>
-            <Text style={styles.iconBtnText}>⚙</Text>
-          </Pressable>
+          <View style={styles.rightBtnsStack}>
+            <Pressable
+              onPress={onBackToMenu}
+              style={[styles.iconBtn, isCompactLandscape && styles.iconBtnCompact]}
+              hitSlop={{ top: 6, right: 6, bottom: 2, left: 6 }}
+            >
+              <Text style={styles.iconBtnText}>☰</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setSettingsOpen(true)}
+              style={[styles.iconBtn, isCompactLandscape && styles.iconBtnCompact]}
+              hitSlop={{ top: 2, right: 6, bottom: 6, left: 6 }}
+            >
+              <Text style={styles.iconBtnText}>⚙</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Main Felt Table */}
@@ -1456,37 +1467,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
     gap: 8,
   },
   topBarCompact: {
     paddingVertical: 3,
   },
+  rightBtnsStack: {
+    flexDirection: 'column',
+    gap: 4,
+  },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 32,
+    height: 22,
+    borderRadius: 8,
     backgroundColor: PALETTE.surfaceDark,
     borderWidth: 1,
     borderColor: PALETTE.surfaceBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconBtnCompact: {
+    width: 30,
+    height: 19,
+    borderRadius: 7,
+  },
   iconBtnText: {
     color: PALETTE.goldSoft,
-    fontSize: 17,
+    fontSize: 13,
     fontWeight: '800',
+    lineHeight: 15,
   },
   hudCenterPill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 7,
     backgroundColor: PALETTE.surfaceDark,
     borderWidth: 1,
     borderColor: PALETTE.surfaceBorder,
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    minWidth: 0,
   },
   hudModeText: {
     color: PALETTE.textPrimary,

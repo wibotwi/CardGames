@@ -58,6 +58,8 @@ export interface SeepSettings {
   cardBackStyle: CardBackStyle;
   language: Language;
   clubsNaming: ClubsNaming;
+  /** Enable or disable haptic vibration feedback */
+  vibrationEnabled: boolean;
 }
 
 export interface FloorHouse {

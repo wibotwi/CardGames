@@ -251,7 +251,13 @@ export const SEEP_TRANSLATIONS: Record<Language, SeepTranslations> = {
     houseOwnerOpp: 'Opp',
     houseOwnerBoth: 'Both',
     houseInspectTitle: (val, cemented) =>
-      `${formatHouseRank(val, 'en')} House · ${cemented ? 'Pukka (Cemented)' : 'Open (Breakable)'}`,
+      `${formatHouseRank(val, 'en')} House · ${
+        cemented
+          ? 'Pukka (Cemented)'
+          : val === 13
+            ? 'Unbreakable (Max)'
+            : 'Open (Breakable)'
+      }`,
     houseInspectPts: (pts) => (pts > 0 ? `★ ${pts} card pts inside` : '0 card pts inside'),
     houseLockedHint: (val) =>
       `Reserved for your ${formatHouseRankShort(val, 'en')}-house (can only capture it)`,
@@ -434,7 +440,13 @@ export const SEEP_TRANSLATIONS: Record<Language, SeepTranslations> = {
     houseOwnerOpp: 'Соп.',
     houseOwnerBoth: 'Обе',
     houseInspectTitle: (val, cemented) =>
-      `Дом ${formatHouseRank(val, 'ru')} · ${cemented ? 'Пакка (укреплён)' : 'Обычный (можно сломать)'}`,
+      `Дом ${formatHouseRank(val, 'ru')} · ${
+        cemented
+          ? 'Пакка (укреплён)'
+          : val === 13
+            ? 'Неломаемый (макс.)'
+            : 'Обычный (можно сломать)'
+      }`,
     houseInspectPts: (pts) => (pts > 0 ? `★ ${pts} очк. внутри` : '0 очковых карт внутри'),
     houseLockedHint: (val) =>
       `Зарезервирована под ваш дом ${formatHouseRankShort(val, 'ru')} (только взятие)`,

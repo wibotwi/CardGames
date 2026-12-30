@@ -2,6 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { setHapticsEnabled } from '@card-games/ui';
 import { NewGameSetupModal } from './src/components/NewGameSetupModal';
 import { RulesModal } from './src/components/RulesModal';
 import { SettingsModal } from './src/components/SettingsModal';
@@ -70,6 +71,11 @@ export default function App() {
   // Track recorded game finishes so we never double-log the same completed game
   const lastRecordedKeyRef = useRef<string | null>(null);
   const sessionIdRef = useRef<string>(`s_${Date.now()}`);
+
+  // Sync shared haptics module with user's vibration preference
+  useEffect(() => {
+    setHapticsEnabled(settings.vibrationEnabled ?? true);
+  }, [settings.vibrationEnabled]);
 
   // Hydrate persisted settings, autosaved game, and finished-game history on launch
   useEffect(() => {

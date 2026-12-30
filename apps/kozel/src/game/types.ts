@@ -116,6 +116,8 @@ export interface GameSettings {
   language: Language;
   /** Russian suit name for ♣: 'trefy' (Трефы) or 'kresti' (Крести) */
   clubsNaming: import('@card-games/core').ClubsNaming;
+  /** Enable or disable haptic vibration feedback */
+  vibrationEnabled: boolean;
 }
 
 export interface TrickPlay {

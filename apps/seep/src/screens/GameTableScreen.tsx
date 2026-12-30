@@ -33,7 +33,6 @@ import {
   useTableLayout,
 } from '@card-games/ui';
 import { DealSummaryModal } from '../components/DealSummaryModal';
-import { RulesModal } from '../components/RulesModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { chooseAiBid, chooseAiMove } from '../game/ai';
 import { applyMove, placeBid } from '../game/engine';
@@ -138,7 +137,6 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   onBackToMenu,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [rulesOpen, setRulesOpen] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [inspectedHouseId, setInspectedHouseId] = useState<string | null>(null);
   const [feltSize, setFeltSize] = useState({ width: 380, height: 480 });
@@ -1038,14 +1036,10 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       }
     >
       <View style={[styles.root, { maxWidth: layout.tableMaxWidth }]}>
-        {/* TOP SCOREBOARD BAR — Equal Kozel-style Team Scorecards */}
+        {/* TOP SCOREBOARD BAR — Equal Kozel-style Team Scorecards + stacked right controls */}
         <View
           style={[styles.topBar, isCompactLandscape && styles.topBarCompact]}
         >
-          <Pressable onPress={onBackToMenu} style={styles.iconBtn} hitSlop={8}>
-            <Text style={styles.iconBtnText}>☰</Text>
-          </Pressable>
-
           <View style={styles.teamsCluster}>
             {/* Team A Scorecard */}
             <View
@@ -1060,23 +1054,23 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                 <Text style={styles.teamBoxName} numberOfLines={1}>
                   {scorecardTeamALabel}
                 </Text>
+                {state.baaziDiff > 0 && (
+                  <Text style={styles.leadChipPos} numberOfLines={1}>
+                    +{state.baaziDiff}/{state.settings.baaziTarget}
+                  </Text>
+                )}
                 <View style={styles.winsPill}>
                   <Text style={styles.winsText}>🏆{state.teamABaazisWon}</Text>
                 </View>
               </View>
               <View style={styles.teamBoxMetrics}>
-                <Text style={styles.scoreBig}>
+                <Text style={styles.scoreBig} numberOfLines={1}>
                   {teamACardPts}
                   <Text style={styles.scoreSub}>/100</Text>
                 </Text>
-                {state.baaziDiff > 0 && (
-                  <Text style={styles.leadChipPos}>
-                    +{state.baaziDiff}/{state.settings.baaziTarget}
-                  </Text>
-                )}
                 {state.seepPointsByTeam.A > 0 && (
                   <View style={styles.seepPill}>
-                    <Text style={styles.seepPillText}>
+                    <Text style={styles.seepPillText} numberOfLines={1}>
                       +{state.seepPointsByTeam.A}✨
                     </Text>
                   </View>
@@ -1097,23 +1091,23 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                 <Text style={styles.teamBoxName} numberOfLines={1}>
                   {scorecardTeamBLabel}
                 </Text>
+                {state.baaziDiff < 0 && (
+                  <Text style={styles.leadChipNeg} numberOfLines={1}>
+                    +{Math.abs(state.baaziDiff)}/{state.settings.baaziTarget}
+                  </Text>
+                )}
                 <View style={styles.winsPill}>
                   <Text style={styles.winsText}>🏆{state.teamBBaazisWon}</Text>
                 </View>
               </View>
               <View style={styles.teamBoxMetrics}>
-                <Text style={styles.scoreBig}>
+                <Text style={styles.scoreBig} numberOfLines={1}>
                   {teamBCardPts}
                   <Text style={styles.scoreSub}>/100</Text>
                 </Text>
-                {state.baaziDiff < 0 && (
-                  <Text style={styles.leadChipNeg}>
-                    +{Math.abs(state.baaziDiff)}/{state.settings.baaziTarget}
-                  </Text>
-                )}
                 {state.seepPointsByTeam.B > 0 && (
                   <View style={styles.seepPill}>
-                    <Text style={styles.seepPillText}>
+                    <Text style={styles.seepPillText} numberOfLines={1}>
                       +{state.seepPointsByTeam.B}✨
                     </Text>
                   </View>
@@ -1122,18 +1116,18 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             </View>
           </View>
 
-          <View style={styles.rightBtns}>
+          <View style={styles.rightBtnsStack}>
             <Pressable
-              onPress={() => setRulesOpen(true)}
-              style={styles.iconBtn}
-              hitSlop={8}
+              onPress={onBackToMenu}
+              style={[styles.iconBtn, isCompactLandscape && styles.iconBtnCompact]}
+              hitSlop={{ top: 6, right: 6, bottom: 2, left: 6 }}
             >
-              <Text style={styles.iconBtnText}>?</Text>
+              <Text style={styles.iconBtnText}>☰</Text>
             </Pressable>
             <Pressable
               onPress={() => setSettingsOpen(true)}
-              style={styles.iconBtn}
-              hitSlop={8}
+              style={[styles.iconBtn, isCompactLandscape && styles.iconBtnCompact]}
+              hitSlop={{ top: 2, right: 6, bottom: 6, left: 6 }}
             >
               <Text style={styles.iconBtnText}>⚙</Text>
             </Pressable>
@@ -1725,12 +1719,6 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         onUpdate={onUpdateGlobalSettings}
         onClose={() => setSettingsOpen(false)}
       />
-
-      <RulesModal
-        visible={rulesOpen}
-        settings={state.settings}
-        onClose={() => setRulesOpen(false)}
-      />
     </SafeAreaView>
   );
 };
@@ -1750,38 +1738,47 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 8,
+    paddingVertical: 5,
+    gap: 6,
   },
   topBarCompact: {
     paddingVertical: 3,
   },
+  rightBtnsStack: {
+    flexDirection: 'column',
+    gap: 4,
+  },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 32,
+    height: 24,
+    borderRadius: 8,
     backgroundColor: PALETTE.surfaceDark,
     borderWidth: 1,
     borderColor: PALETTE.surfaceBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconBtnCompact: {
+    width: 30,
+    height: 20,
+    borderRadius: 7,
+  },
   iconBtnText: {
     color: PALETTE.goldSoft,
-    fontSize: 16,
+    fontSize: 13.5,
     fontWeight: '800',
-  },
-  rightBtns: {
-    flexDirection: 'row',
-    gap: 6,
+    lineHeight: 16,
   },
   teamsCluster: {
     flex: 1,
     flexDirection: 'row',
     gap: 6,
+    minWidth: 0,
   },
   teamBox: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: PALETTE.surfaceDark,
     borderRadius: 12,
     borderWidth: 1,
@@ -1802,40 +1799,45 @@ const styles = StyleSheet.create({
   teamBoxHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   teamDot: {
     width: 7,
     height: 7,
     borderRadius: 3.5,
+    flexShrink: 0,
   },
   teamBoxName: {
     flex: 1,
+    minWidth: 0,
     color: PALETTE.textSecondary,
     fontSize: 11,
     fontWeight: '700',
   },
   winsPill: {
+    flexShrink: 0,
     backgroundColor: 'rgba(229, 185, 78, 0.16)',
     borderRadius: 7,
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     paddingVertical: 1,
   },
   winsText: {
     color: PALETTE.goldSoft,
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '800',
   },
   teamBoxMetrics: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 5,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
     marginTop: 2,
   },
   scoreBig: {
     color: PALETTE.textPrimary,
     fontSize: 17,
     fontWeight: '900',
+    flexShrink: 1,
   },
   scoreSub: {
     color: PALETTE.textMuted,
@@ -1844,23 +1846,26 @@ const styles = StyleSheet.create({
   },
   leadChipPos: {
     color: '#69E09C',
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '800',
+    flexShrink: 0,
   },
   leadChipNeg: {
     color: '#FF8A8A',
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '800',
+    flexShrink: 0,
   },
   seepPill: {
+    flexShrink: 0,
     backgroundColor: 'rgba(229, 185, 78, 0.22)',
     borderRadius: 6,
     paddingHorizontal: 5,
-    paddingVertical: 1,
+    paddingVertical: 1.5,
   },
   seepPillText: {
     color: PALETTE.goldSoft,
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '900',
   },
   feltOuter: {

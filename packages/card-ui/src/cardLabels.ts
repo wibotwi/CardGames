@@ -38,6 +38,22 @@ export const CLUBS_NAMING_STRINGS = {
   } as Record<ClubsNaming, string>,
 };
 
+export const VIBRATION_STRINGS: Record<
+  Language,
+  { label: string; on: string; off: string }
+> = {
+  ru: {
+    label: 'Вибрация',
+    on: 'Вкл.',
+    off: 'Выкл.',
+  },
+  en: {
+    label: 'Vibration',
+    on: 'On',
+    off: 'Off',
+  },
+};
+
 export const SETTINGS_SUBMENU_STRINGS: Record<
   Language,
   {

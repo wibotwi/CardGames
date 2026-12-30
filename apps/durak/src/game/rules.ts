@@ -42,6 +42,7 @@ export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
   cardBackStyle: 'crimson',
   language: 'ru',
   clubsNaming: 'trefy',
+  vibrationEnabled: true,
 };
 
 /**
