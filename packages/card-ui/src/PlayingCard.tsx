@@ -522,15 +522,15 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
 
       <View style={styles.bottomCorner}>
         <Text
-          style={[styles.suitSmall, { fontSize: smallSuitSize, color: inkColor }]}
-        >
-          {suitGlyph}
-        </Text>
-        <Text
           style={[styles.rankText, { fontSize: rankFontSize, color: inkColor }]}
           numberOfLines={1}
         >
           {rankLabel}
+        </Text>
+        <Text
+          style={[styles.suitSmall, { fontSize: smallSuitSize, color: inkColor }]}
+        >
+          {suitGlyph}
         </Text>
       </View>
 
