@@ -4,6 +4,7 @@ import {
   chooseAiAttackAction,
   chooseAiDefenseAction,
   getPartnerThrowInSignal,
+  hasStrongDefensiveHand,
 } from '../ai';
 import {
   collectBout,
@@ -19,6 +20,7 @@ import {
   canBeatCard,
   getEligibleThrowInSeats,
   getLegalTransferCards,
+  getOutOfTurnOpeningThrowInCards,
   getSeatsForConfig,
   getTeamForSeat,
   sortDurakHand,
@@ -726,5 +728,246 @@ describe('Durak v1.2 enhancements: hand sorting, action metadata, multi-card tra
       },
     });
     expect(endGame2.sessionDurakCounts).toEqual({ 0: 0, 1: 0, 2: 0, 3: 2, 4: 0 });
+  });
+});
+
+describe('Durak throw-in ownership, out-of-turn opening rank (заходная) & 2v2 Partner Strategy', () => {
+  it('passes full throw-in ownership until the new holder passes (2v2 and Solo FFA)', () => {
+    const base = createNewDurakGame(
+      { gameFormat: 'teams2v2', mode: 'podkidnoy', deckSize: 36 },
+      seededRng(201)
+    );
+    let state: DurakState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'attack',
+      attackerSeat: 2, // Partner leads
+      defenderSeat: 3, // Olga defends
+      throwInOwnerSeat: 2,
+      activeActorSeat: 2,
+      boutCardLimit: 5,
+      table: [
+        {
+          attack: createCard('clubs', '6'),
+          defense: createCard('clubs', '10'),
+          attackedBy: 2,
+          defendedBy: 3,
+        },
+      ],
+      hands: {
+        0: [createCard('spades', '10'), createCard('diamonds', 'J'), createCard('spades', 'J')],
+        1: [createCard('diamonds', '9')],
+        2: [createCard('diamonds', '6'), createCard('clubs', 'J')],
+        3: [createCard('spades', 'Q'), createCard('diamonds', 'Q'), createCard('clubs', 'A'), createCard('spades', 'K')],
+        4: [],
+      },
+    };
+
+    // Partner passes full hand to You (Seat 0)
+    state = passThrowIn(state, 2);
+    expect(state.activeActorSeat).toBe(0);
+    expect(state.throwInOwnerSeat).toBe(0);
+
+    // You play 10_spades, Olga beats with Q_spades -> turn stays with YOU (0), NOT bouncing back to Partner (2)!
+    state = playAttackCard(state, 0, '10_spades');
+    expect(state.phase).toBe('defend');
+    expect(state.throwInOwnerSeat).toBe(0);
+
+    state = playDefenseCard(state, 1, 'Q_spades');
+    expect(state.phase).toBe('attack');
+    expect(state.activeActorSeat).toBe(0);
+    expect(state.throwInOwnerSeat).toBe(0);
+
+    // Same in Solo FFA (3 players: Seat 1 passes to Seat 3, Seat 3 keeps floor after defense)
+    const ffaBase = createNewDurakGame(
+      { gameFormat: 'freeForAll', mode: 'podkidnoy', playerCount: 3, deckSize: 36 },
+      seededRng(202)
+    );
+    let ffa: DurakState = {
+      ...ffaBase,
+      trumpSuit: 'hearts',
+      phase: 'attack',
+      attackerSeat: 1,
+      defenderSeat: 0,
+      throwInOwnerSeat: 1,
+      activeActorSeat: 1,
+      boutCardLimit: 5,
+      table: [
+        {
+          attack: createCard('clubs', '7'),
+          defense: createCard('clubs', '9'),
+          attackedBy: 1,
+          defendedBy: 0,
+        },
+      ],
+      hands: {
+        0: [createCard('spades', 'J'), createCard('diamonds', 'K'), createCard('clubs', 'A')],
+        1: [createCard('diamonds', '7'), createCard('clubs', 'J')],
+        2: [],
+        3: [createCard('spades', '9'), createCard('diamonds', 'J')],
+        4: [],
+      },
+    };
+    ffa = passThrowIn(ffa, 1);
+    expect(ffa.activeActorSeat).toBe(3);
+    expect(ffa.throwInOwnerSeat).toBe(3);
+    ffa = playAttackCard(ffa, 3, '9_spades');
+    ffa = playDefenseCard(ffa, 1, 'J_spades');
+    expect(ffa.phase).toBe('attack');
+    expect(ffa.activeActorSeat).toBe(3);
+    expect(ffa.throwInOwnerSeat).toBe(3);
+  });
+
+  it('allows throwing in the opening rank (заходная) at any time out of turn without stealing floor ownership, while blocking non-opening ranks', () => {
+    const base = createNewDurakGame(
+      { gameFormat: 'teams2v2', mode: 'podkidnoy', deckSize: 36 },
+      seededRng(203)
+    );
+    const state: DurakState = {
+      ...base,
+      trumpSuit: 'diamonds',
+      phase: 'attack',
+      attackerSeat: 2, // Partner led 6_clubs
+      defenderSeat: 3, // Olga beat with 10_clubs
+      throwInOwnerSeat: 2,
+      activeActorSeat: 2, // Partner's turn right now!
+      boutCardLimit: 5,
+      table: [
+        {
+          attack: createCard('clubs', '6'),
+          defense: createCard('clubs', '10'),
+          attackedBy: 2,
+          defendedBy: 3,
+        },
+      ],
+      hands: {
+        0: [createCard('spades', '6'), createCard('spades', '10')],
+        1: [createCard('hearts', '6')], // Defender's teammate -> NOT eligible!
+        2: [createCard('hearts', '10'), createCard('clubs', 'K')],
+        3: [createCard('spades', 'K'), createCard('hearts', 'K'), createCard('diamonds', 'A')],
+        4: [],
+      },
+    };
+
+    // Seat 0 can play 6_spades (заходная) right now out of turn, NOT 10_spades!
+    expect(getOutOfTurnOpeningThrowInCards(state, 0).map((c) => c.id)).toEqual(['6_spades']);
+    // Opponent teammate (Seat 1) is NOT eligible to throw in against Seat 3
+    expect(getOutOfTurnOpeningThrowInCards(state, 1)).toEqual([]);
+
+    // Trying to play 10_spades before Partner passes is rejected
+    expect(playAttackCard(state, 0, '10_spades')).toBe(state);
+
+    // Playing 6_spades out of turn succeeds immediately AND preserves Partner's floor ownership!
+    const afterOpeningThrow = playAttackCard(state, 0, '6_spades');
+    expect(afterOpeningThrow.phase).toBe('defend');
+    expect(afterOpeningThrow.table).toHaveLength(2);
+    expect(afterOpeningThrow.table[1].attack.id).toBe('6_spades');
+    expect(afterOpeningThrow.table[1].attackedBy).toBe(0);
+    expect(afterOpeningThrow.throwInOwnerSeat).toBe(2); // Partner STILL owns the floor!
+
+    // Once Olga beats 6_spades, turn returns to Partner (Seat 2) so Partner can still play 10_hearts
+    const afterDefense = playDefenseCard(afterOpeningThrow, 1, 'K_spades');
+    expect(afterDefense.phase).toBe('attack');
+    expect(afterDefense.activeActorSeat).toBe(2);
+
+    // Also works while Defender is actively in 'defend' phase!
+    const midDefend: DurakState = {
+      ...state,
+      phase: 'defend',
+      activeActorSeat: 3,
+      table: [
+        { attack: createCard('clubs', '6'), defense: null, attackedBy: 2, defendedBy: null },
+      ],
+    };
+    expect(getOutOfTurnOpeningThrowInCards(midDefend, 0).map((c) => c.id)).toEqual(['6_spades']);
+    const addedDuringDefend = playAttackCard(midDefend, 0, '6_spades');
+    expect(addedDuringDefend.phase).toBe('defend');
+    expect(addedDuringDefend.table).toHaveLength(2);
+    expect(addedDuringDefend.throwInOwnerSeat).toBe(2);
+  });
+
+  it('respects 2v2 PartnerStrategy (aggressive presses higher cards/trumps unless holding a strong defensive hand)', () => {
+    const base = createNewDurakGame(
+      { gameFormat: 'teams2v2', mode: 'podkidnoy', deckSize: 36 },
+      seededRng(204)
+    );
+
+    const makePartnerState = (
+      partnerHand: ReturnType<typeof createCard>[],
+      partnerStrategy: 'cautious' | 'balanced' | 'aggressive'
+    ): DurakState => ({
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'attack',
+      attackerSeat: 2,
+      defenderSeat: 3,
+      throwInOwnerSeat: 2,
+      activeActorSeat: 2,
+      boutCardLimit: 5,
+      deck: Array.from({ length: 16 }, (_, i) => createCard('clubs', i % 2 === 0 ? '6' : '7')),
+      table: [
+        {
+          attack: createCard('spades', '8'),
+          defense: createCard('spades', 'K'),
+          attackedBy: 2,
+          defendedBy: 3,
+        },
+      ],
+      hands: {
+        0: [createCard('clubs', '9')],
+        1: [createCard('diamonds', '9')],
+        2: partnerHand,
+        3: [createCard('clubs', '10'), createCard('diamonds', '10'), createCard('spades', 'Q'), createCard('clubs', 'Q')],
+        4: [],
+      },
+      settings: {
+        ...base.settings,
+        partnerStrategy,
+        aiSeatDifficulties: { 1: 'medium', 2: 'medium', 3: 'medium', 4: 'medium' },
+      },
+    });
+
+    // Weak defensive hand holding matching K_diamonds (power 13) -> aggressive plays it, balanced & cautious pass
+    const weakHandWithKing = [
+      createCard('diamonds', 'K'),
+      createCard('clubs', '6'),
+      createCard('diamonds', '7'),
+      createCard('spades', '9'),
+    ];
+    expect(hasStrongDefensiveHand(weakHandWithKing, 'hearts')).toBe(false);
+    expect(
+      chooseAiAttackAction(makePartnerState(weakHandWithKing, 'aggressive'), 2, () => 0.5)
+    ).toEqual({ type: 'play', cardId: 'K_diamonds' });
+    expect(
+      chooseAiAttackAction(makePartnerState(weakHandWithKing, 'balanced'), 2, () => 0.5)
+    ).toEqual({ type: 'pass' });
+    expect(
+      chooseAiAttackAction(makePartnerState(weakHandWithKing, 'cautious'), 2, () => 0.5)
+    ).toEqual({ type: 'pass' });
+
+    // Weak defensive hand holding matching trump 8_hearts -> aggressive spends low trump to keep turn
+    const weakHandWithLowTrump = [
+      createCard('hearts', '8'),
+      createCard('clubs', '6'),
+      createCard('diamonds', '7'),
+      createCard('spades', '9'),
+      createCard('clubs', '10'),
+    ];
+    expect(hasStrongDefensiveHand(weakHandWithLowTrump, 'hearts')).toBe(false);
+    expect(
+      chooseAiAttackAction(makePartnerState(weakHandWithLowTrump, 'aggressive'), 2, () => 0.5)
+    ).toEqual({ type: 'play', cardId: '8_hearts' });
+
+    // Strong defensive hand (multiple trumps including A_hearts & K_hearts) -> aggressive does NOT blindly burn trump!
+    const strongHandWithTrumps = [
+      createCard('hearts', '8'),
+      createCard('hearts', 'Q'),
+      createCard('hearts', 'A'),
+      createCard('clubs', 'A'),
+    ];
+    expect(hasStrongDefensiveHand(strongHandWithTrumps, 'hearts')).toBe(true);
+    expect(
+      chooseAiAttackAction(makePartnerState(strongHandWithTrumps, 'aggressive'), 2, () => 0.5)
+    ).toEqual({ type: 'pass' });
   });
 });

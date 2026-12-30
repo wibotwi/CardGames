@@ -15,6 +15,39 @@ function cardValueScore(card: Card, trumpSuit: DurakState['trumpSuit']): number 
   return isTrumpCard(card, trumpSuit) ? base + 20 : base;
 }
 
+/**
+ * Evaluates whether a player's hand is strong enough defensively to comfortably
+ * let the turn switch and beat incoming opponent attacks instead of forcing high
+ * throw-ins to keep the initiative.
+ */
+export function hasStrongDefensiveHand(
+  hand: readonly Card[],
+  trumpSuit: DurakState['trumpSuit']
+): boolean {
+  let trumpCount = 0;
+  let highTrumpCount = 0;
+  let highPlainCount = 0;
+
+  for (const card of hand) {
+    const power = getCardRankPower(card);
+    if (isTrumpCard(card, trumpSuit)) {
+      trumpCount++;
+      if (power >= 11) highTrumpCount++;
+    } else if (power >= 13) {
+      highPlainCount++;
+    }
+  }
+
+  if (trumpCount >= 3) return true;
+  if (trumpCount >= 2 && (highTrumpCount >= 1 || highPlainCount >= 2)) {
+    return true;
+  }
+  if (trumpCount >= 1 && highTrumpCount >= 1 && hand.length <= 4) {
+    return true;
+  }
+  return false;
+}
+
 export type AiAttackDecision =
   | { type: 'play'; cardId: string }
   | { type: 'pass' };
@@ -40,6 +73,10 @@ export function chooseAiAttackAction(
   const difficulty = getAiDifficultyForSeat(state.settings, seat);
   const deckLeft = state.deck.length;
   const isEndgame = deckLeft === 0;
+  const partnerStrategy =
+    state.gameFormat === 'teams2v2' && seat === 2
+      ? (state.settings.partnerStrategy ?? 'balanced')
+      : null;
 
   // Opening lead (must play 1 card)
   if (state.table.length === 0) {
@@ -53,7 +90,7 @@ export function chooseAiAttackAction(
       (a, b) => cardValueScore(a, state.trumpSuit) - cardValueScore(b, state.trumpSuit)
     );
 
-    if (difficulty === 'hard') {
+    if (difficulty === 'hard' || partnerStrategy === 'aggressive') {
       const counts = new Map<Card['rank'], Card[]>();
       for (const c of sorted) {
         if (!isTrumpCard(c, state.trumpSuit)) {
@@ -64,10 +101,11 @@ export function chooseAiAttackAction(
       }
       let bestPairCard: Card | null = null;
       let bestPairScore = Infinity;
+      const maxPairPower = partnerStrategy === 'aggressive' ? 12 : 11;
       for (const cards of counts.values()) {
         if (cards.length >= 2) {
           const score = cardValueScore(cards[0], state.trumpSuit);
-          if (score < bestPairScore && getCardRankPower(cards[0]) <= 11) {
+          if (score < bestPairScore && getCardRankPower(cards[0]) <= maxPairPower) {
             bestPairScore = score;
             bestPairCard = cards[0];
           }
@@ -88,19 +126,93 @@ export function chooseAiAttackAction(
   const cheapest = sorted[0];
   const cheapestIsTrump = isTrumpCard(cheapest, state.trumpSuit);
   const cheapestPower = getCardRankPower(cheapest);
+  const hand = state.hands[seat];
+
+  if (difficulty === 'easy' && partnerStrategy === null) {
+    if (cheapestIsTrump && deckLeft > 6) return { type: 'pass' };
+    return rng() < 0.7 ? { type: 'play', cardId: cheapest.id } : { type: 'pass' };
+  }
+
+  // 2v2 Partner Strategy override for Seat 2 (independent of bot difficulty!)
+  if (partnerStrategy === 'aggressive') {
+    const goodDefense = hasStrongDefensiveHand(hand, state.trumpSuit);
+    const defenderLowCards = state.hands[state.defenderSeat].length <= 3;
+
+    if (state.defenderTaking) {
+      if (!cheapestIsTrump && (isEndgame || cheapestPower <= 13)) {
+        return { type: 'play', cardId: cheapest.id };
+      }
+      if (isEndgame && cheapestIsTrump && (hand.length <= 3 || cheapestPower <= 10)) {
+        return { type: 'play', cardId: cheapest.id };
+      }
+      return { type: 'pass' };
+    }
+
+    // Active defense: push even with higher cards to avoid switching turns,
+    // UNLESS partner holds a strong defensive hand and can comfortably let the turn switch and beat it.
+    if (!cheapestIsTrump) {
+      // If holding a strong defensive hand early with a full-handed opponent, don't blindly burn an Ace
+      if (
+        goodDefense &&
+        cheapestPower >= 14 &&
+        deckLeft >= 10 &&
+        !defenderLowCards
+      ) {
+        return { type: 'pass' };
+      }
+      return { type: 'play', cardId: cheapest.id };
+    }
+
+    // Trump throw-in: willing to spend low/medium trumps when hand isn't strong enough to defend
+    // or when pressing a low-card defender, but refuses to blindly burn trumps when holding a good defensive hand.
+    if (isEndgame && (hand.length <= 4 || cheapestPower <= 11)) {
+      return { type: 'play', cardId: cheapest.id };
+    }
+    if (!goodDefense) {
+      const maxTrumpPower = deckLeft <= 8 || defenderLowCards ? 12 : 11;
+      if (cheapestPower <= maxTrumpPower) {
+        return { type: 'play', cardId: cheapest.id };
+      }
+    } else if (defenderLowCards && cheapestPower <= 9 && deckLeft <= 6) {
+      return { type: 'play', cardId: cheapest.id };
+    }
+    return { type: 'pass' };
+  }
+
+  if (partnerStrategy === 'cautious') {
+    if (state.defenderTaking) {
+      if (!cheapestIsTrump && (isEndgame ? cheapestPower <= 11 : cheapestPower <= 10)) {
+        return { type: 'play', cardId: cheapest.id };
+      }
+      if (isEndgame && cheapestIsTrump && hand.length === 1) {
+        return { type: 'play', cardId: cheapest.id };
+      }
+      return { type: 'pass' };
+    }
+
+    if (!cheapestIsTrump) {
+      const maxPlainPower = isEndgame || difficulty === 'hard' ? 11 : 10;
+      if (cheapestPower <= maxPlainPower) {
+        return { type: 'play', cardId: cheapest.id };
+      }
+    } else if (isEndgame && hand.length <= 2 && cheapestPower <= 8) {
+      return { type: 'play', cardId: cheapest.id };
+    }
+    return { type: 'pass' };
+  }
 
   if (difficulty === 'easy') {
     if (cheapestIsTrump && deckLeft > 6) return { type: 'pass' };
     return rng() < 0.7 ? { type: 'play', cardId: cheapest.id } : { type: 'pass' };
   }
 
-  // On Medium / Hard:
+  // On Medium / Hard (and Balanced partner):
   // If defender is already taking, freely throw in non-trumps (and weak trumps in endgame)
   if (state.defenderTaking) {
     if (!cheapestIsTrump && (isEndgame || cheapestPower <= 11)) {
       return { type: 'play', cardId: cheapest.id };
     }
-    if (isEndgame && cheapestIsTrump && state.hands[seat].length <= 2) {
+    if (isEndgame && cheapestIsTrump && hand.length <= 2) {
       return { type: 'play', cardId: cheapest.id };
     }
     return { type: 'pass' };
@@ -111,7 +223,7 @@ export function chooseAiAttackAction(
     if (isEndgame || cheapestPower <= (difficulty === 'hard' ? 12 : 11)) {
       return { type: 'play', cardId: cheapest.id };
     }
-  } else if (isEndgame && (state.hands[seat].length <= 3 || cheapestPower <= 9)) {
+  } else if (isEndgame && (hand.length <= 3 || cheapestPower <= 9)) {
     return { type: 'play', cardId: cheapest.id };
   }
 
@@ -131,6 +243,11 @@ export function chooseAiDefenseAction(
   const undefended = getUndefendedIndices(state.table);
   if (undefended.length === 0) return { type: 'take' };
 
+  const partnerStrategy =
+    state.gameFormat === 'teams2v2' && defSeat === 2
+      ? (state.settings.partnerStrategy ?? 'balanced')
+      : null;
+
   // 1. In Perevodnoy mode, consider transferring first!
   const transfers = getLegalTransferCards(state);
   if (transfers.length > 0) {
@@ -143,6 +260,7 @@ export function chooseAiDefenseAction(
       !transferIsTrump ||
       deckLeft <= 4 ||
       state.table.length >= 2 ||
+      (partnerStrategy === 'aggressive' && getCardRankPower(bestTransfer) <= 11) ||
       (difficulty === 'easy' && rng() < 0.5)
     ) {
       return { type: 'transfer', cardId: bestTransfer.id };
@@ -167,13 +285,20 @@ export function chooseAiDefenseAction(
   );
   const bestCover = sortedCovers[0];
 
-  // On Medium / Hard, if deck is still large and we'd have to burn a very high trump (K/A)
-  // against a cheap card early, strategically take instead!
+  // Strategic early Take threshold (modulated by 2v2 partner strategy):
+  // - Aggressive partner defends more stubbornly to reclaim initiative (only takes vs Ace trump early)
+  // - Cautious partner protects Q/K/A trumps early
+  const takeMinTrumpPower =
+    partnerStrategy === 'aggressive'
+      ? 14
+      : partnerStrategy === 'cautious'
+        ? 12
+        : 13;
   if (
     difficulty !== 'easy' &&
     deckLeft >= 12 &&
     isTrumpCard(bestCover, state.trumpSuit) &&
-    getCardRankPower(bestCover) >= 13 &&
+    getCardRankPower(bestCover) >= takeMinTrumpPower &&
     !isTrumpCard(state.table[targetIndex].attack, state.trumpSuit) &&
     state.table.length <= 2
   ) {

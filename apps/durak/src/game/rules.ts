@@ -26,6 +26,7 @@ export const DEFAULT_DURAK_SETTINGS: DurakSettings = {
   firstBoutLimitFive: true,
   throwInScope: 'neighbors',
   partnerTalk: 'relaxed',
+  partnerStrategy: 'balanced',
   aiDifficulty: 'medium',
   aiSeatDifficulties: {
     1: 'medium',
@@ -302,6 +303,45 @@ export function getLegalAttackCards(state: DurakState, seat: Seat): Card[] {
   }
   const tableRanks = getRanksOnTable(state.table);
   return hand.filter((c) => tableRanks.has(c.rank));
+}
+
+/**
+ * Returns cards from `seat`'s hand matching the bout's opening rank («заходная», `table[0].attack.rank`)
+ * that an eligible non-active attacker can throw in at any time without waiting for their turn.
+ */
+export function getOutOfTurnOpeningThrowInCards(
+  state: DurakState,
+  seat: Seat
+): Card[] {
+  if (
+    state.phase !== 'attack' &&
+    state.phase !== 'defend' &&
+    state.phase !== 'throwInAfterTake'
+  ) {
+    return [];
+  }
+  if (state.table.length === 0) return [];
+  if (state.table.length >= state.boutCardLimit) return [];
+  if (seat === state.defenderSeat) return [];
+
+  const isOnTurnAttack =
+    (state.phase === 'attack' || state.phase === 'throwInAfterTake') &&
+    state.activeActorSeat === seat;
+  if (isOnTurnAttack) return [];
+
+  if (!state.defenderTaking) {
+    const undefendedCount = getUndefendedIndices(state.table).length;
+    if (undefendedCount >= state.hands[state.defenderSeat].length) {
+      return [];
+    }
+  }
+
+  if (!getEligibleThrowInSeats(state).includes(seat)) {
+    return [];
+  }
+
+  const openingRank = state.table[0].attack.rank;
+  return state.hands[seat].filter((c) => c.rank === openingRank);
 }
 
 /**

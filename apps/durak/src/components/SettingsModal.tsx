@@ -34,6 +34,7 @@ import {
   DurakAnimationSpeed,
   DurakGameFormat,
   DurakSettings,
+  PartnerStrategy,
 } from '../game/types';
 import { DURAK_TRANSLATIONS } from '../i18n/translations';
 
@@ -51,6 +52,7 @@ type SettingsSubpage = 'main' | 'advanced';
 
 const PREVIEW_CARD = createCard('hearts', 'K');
 const DIFFICULTIES: AiDifficulty[] = ['easy', 'medium', 'hard'];
+const PARTNER_STRATEGIES: PartnerStrategy[] = ['cautious', 'balanced', 'aggressive'];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   visible,
@@ -303,6 +305,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         );
                       })}
                     </View>
+
+                    {effectiveFormat === 'teams2v2' && (
+                      <>
+                        <Text style={styles.label}>
+                          {t.setupPartnerStrategy}
+                        </Text>
+                        <View style={styles.segmented}>
+                          {PARTNER_STRATEGIES.map((st) => {
+                            const currentStrategy: PartnerStrategy =
+                              settings.partnerStrategy ?? 'balanced';
+                            const active = currentStrategy === st;
+                            return (
+                              <Pressable
+                                key={st}
+                                onPress={() =>
+                                  onUpdate({ partnerStrategy: st })
+                                }
+                                style={[
+                                  styles.segmentBtn,
+                                  styles.segmentBtnCompact,
+                                  active && styles.segmentBtnActive,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.segmentText,
+                                    styles.segmentTextCompact,
+                                    active && styles.segmentTextActive,
+                                  ]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                >
+                                  {t.partnerStrategyLabels[st]}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                        <Text style={styles.helperText}>
+                          {
+                            t.partnerStrategyDescs[
+                              settings.partnerStrategy ?? 'balanced'
+                            ]
+                          }
+                        </Text>
+                      </>
+                    )}
                   </>
                 )}
 

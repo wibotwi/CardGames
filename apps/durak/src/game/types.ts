@@ -19,6 +19,7 @@ export type DurakPlayerCount = 2 | 3 | 4 | 5;
 export type ThrowInScope = 'neighbors' | 'all';
 export type DurakAnimationSpeed = AnimationSpeed;
 export type PartnerTalkMode = 'strict' | 'relaxed';
+export type PartnerStrategy = 'cautious' | 'balanced' | 'aggressive';
 export type Seat = 0 | 1 | 2 | 3 | 4;
 export type BotSeat = 1 | 2 | 3 | 4;
 export type DurakTeam = 'A' | 'B';
@@ -37,6 +38,8 @@ export interface DurakSettings {
   throwInScope: ThrowInScope;
   /** In 2v2 Teams: 'relaxed' shows partner throw-in intent bubble, 'strict' shows no hints */
   partnerTalk: PartnerTalkMode;
+  /** In 2v2 Teams: partner's strategic posture (cautious / balanced / aggressive) */
+  partnerStrategy: PartnerStrategy;
   aiDifficulty: AiDifficulty;
   aiSeatDifficulties: Record<BotSeat, AiDifficulty>;
   aiSpeed: AiSpeed;
@@ -100,6 +103,8 @@ export interface DurakState {
   table: TablePair[];
   attackerSeat: Seat;
   defenderSeat: Seat;
+  /** Seat that currently owns the throw-in turn for this bout (transfers on pass until that seat passes) */
+  throwInOwnerSeat?: Seat;
   activeActorSeat: Seat;
   passedSeats: Seat[];
   /** Seats that yielded once while holding legal cards so they get one final chance if others pass */

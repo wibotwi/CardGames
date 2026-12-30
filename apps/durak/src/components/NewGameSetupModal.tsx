@@ -17,6 +17,7 @@ import {
   DurakMode,
   DurakPlayerCount,
   DurakSettings,
+  PartnerStrategy,
   PartnerTalkMode,
   ThrowInScope,
 } from '../game/types';
@@ -54,6 +55,9 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   const [partnerTalk, setPartnerTalk] = useState<PartnerTalkMode>(
     defaultSettings.partnerTalk
   );
+  const [partnerStrategy, setPartnerStrategy] = useState<PartnerStrategy>(
+    defaultSettings.partnerStrategy ?? 'balanced'
+  );
   const [aiSeats, setAiSeats] = useState<Record<BotSeat, AiDifficulty>>({
     ...defaultSettings.aiSeatDifficulties,
   });
@@ -67,6 +71,7 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       setFirstBoutLimitFive(defaultSettings.firstBoutLimitFive);
       setThrowInScope(defaultSettings.throwInScope);
       setPartnerTalk(defaultSettings.partnerTalk);
+      setPartnerStrategy(defaultSettings.partnerStrategy ?? 'balanced');
       setAiSeats({ ...defaultSettings.aiSeatDifficulties });
     }
   }, [visible, defaultSettings]);
@@ -271,6 +276,37 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                   })}
                 </View>
                 <Text style={styles.helperText}>{t.setupPartnerTalkDesc}</Text>
+
+                {/* 2v2 Partner Strategy (independent of AI difficulty) */}
+                <Text style={styles.label}>{t.setupPartnerStrategy}</Text>
+                <View style={styles.segmented}>
+                  {(
+                    ['cautious', 'balanced', 'aggressive'] as PartnerStrategy[]
+                  ).map((st) => {
+                    const active = partnerStrategy === st;
+                    return (
+                      <Pressable
+                        key={st}
+                        onPress={() => setPartnerStrategy(st)}
+                        style={[styles.segBtn, active && styles.segBtnActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.segText,
+                            active && styles.segTextActive,
+                          ]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {t.partnerStrategyLabels[st]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.helperText}>
+                  {t.partnerStrategyDescs[partnerStrategy]}
+                </Text>
               </>
             )}
 
@@ -338,6 +374,7 @@ export const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                 firstBoutLimitFive,
                 throwInScope,
                 partnerTalk,
+                partnerStrategy,
                 aiSeatDifficulties: aiSeats,
               })
             }

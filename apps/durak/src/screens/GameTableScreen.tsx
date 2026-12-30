@@ -55,6 +55,7 @@ import {
   getEligibleThrowInSeats,
   getLegalAttackCards,
   getLegalTransferCards,
+  getOutOfTurnOpeningThrowInCards,
   getUndefendedIndices,
   isTrumpCard,
   sortDurakHand,
@@ -202,6 +203,12 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
     return new Set<string>();
   }, [isHumanAttacking, isHumanDefending, transferMode, legalTransferCards, state]);
+
+  // Cards matching the bout's opening rank («заходная») can be thrown in anytime out of turn
+  const outOfTurnOpeningCardIds = useMemo(() => {
+    if (isHumanAttacking || isHumanDefending) return new Set<string>();
+    return new Set(getOutOfTurnOpeningThrowInCards(state, 0).map((c) => c.id));
+  }, [isHumanAttacking, isHumanDefending, state]);
 
   const animationSpeed = state.settings.animationSpeed ?? 'normal';
   const animationsDisabled = animationSpeed === 'fastest';
@@ -381,6 +388,12 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         return;
       }
 
+      if (!isHumanDefending && outOfTurnOpeningCardIds.has(card.id)) {
+        triggerLightHaptic();
+        onUpdateState((prev) => playAttackCard(prev, 0, card.id));
+        return;
+      }
+
       if (isHumanDefending) {
         const canTransferWithCard = legalTransferCards.some(
           (c) => c.id === card.id
@@ -416,6 +429,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     [
       isHumanAttacking,
       isHumanDefending,
+      outOfTurnOpeningCardIds,
       transferMode,
       activeTargetIdx,
       state.table,
@@ -683,7 +697,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
         tone: 'defend',
       };
     }
-    if (seat === state.attackerSeat) {
+    if (seat === (state.throwInOwnerSeat ?? state.attackerSeat)) {
       return { text: t.roleAttack, tone: 'attack' };
     }
     if (
@@ -1245,7 +1259,11 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
             contentContainerStyle={styles.handRow}
           >
             {humanHand.map((card, idx) => {
-              const playable = isHumanTurn && playableCardIds.has(card.id);
+              const isOutOfTurnOpening =
+                !isHumanTurn && outOfTurnOpeningCardIds.has(card.id);
+              const playable =
+                (isHumanTurn && playableCardIds.has(card.id)) ||
+                isOutOfTurnOpening;
               const dimmed = isHumanTurn && !playable;
               return (
                 <View

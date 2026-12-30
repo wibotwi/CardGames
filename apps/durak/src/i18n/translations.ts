@@ -1,5 +1,5 @@
 import { AiDifficulty, Language } from '@card-games/core';
-import { DurakGameFormat, DurakMode, Seat } from '../game/types';
+import { DurakGameFormat, DurakMode, PartnerStrategy, Seat } from '../game/types';
 
 export interface DurakTranslations {
   appTitle: string;
@@ -105,6 +105,9 @@ export interface DurakTranslations {
   setupPartnerTalkRelaxed: string;
   setupPartnerTalkStrict: string;
   setupPartnerTalkDesc: string;
+  setupPartnerStrategy: string;
+  partnerStrategyLabels: Record<PartnerStrategy, string>;
+  partnerStrategyDescs: Record<PartnerStrategy, string>;
   setupAiLevels: string;
   setupStartBtn: string;
   playersCount: (n: number) => string;
@@ -279,6 +282,20 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     setupPartnerTalkStrict: 'Строгий',
     setupPartnerTalkDesc:
       'В свободном режиме напарник подсказывает, готов ли он подкинуть карты.',
+    setupPartnerStrategy: 'Стратегия напарника',
+    partnerStrategyLabels: {
+      cautious: 'Осторожная',
+      balanced: 'Обычная',
+      aggressive: 'Агрессивная',
+    },
+    partnerStrategyDescs: {
+      cautious:
+        'Бережёт старшие карты и козыри, охотнее отдаёт ход ради сильной руки.',
+      balanced:
+        'Сбалансированная игра: давит дешёвыми картами, бережёт старшие и козыри.',
+      aggressive:
+        'Давит старшими картами и козырями, чтобы не отдавать ход (кроме сильной руки на отбой).',
+    },
     setupAiLevels: 'Сложность ИИ',
     setupStartBtn: 'Начать игру',
     playersCount: (n) => `${n} игр.`,
@@ -450,6 +467,20 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     setupPartnerTalkStrict: 'Strict',
     setupPartnerTalkDesc:
       'In Relaxed mode your partner signals whether they can add cards.',
+    setupPartnerStrategy: 'Partner Strategy',
+    partnerStrategyLabels: {
+      cautious: 'Cautious',
+      balanced: 'Balanced',
+      aggressive: 'Aggressive',
+    },
+    partnerStrategyDescs: {
+      cautious:
+        'Saves high cards & trumps; readily lets turns switch to keep a strong hand.',
+      balanced:
+        'Balanced play: presses with low/medium cards while conserving high cards & trumps.',
+      aggressive:
+        'Presses with higher cards or trumps to avoid switching turns (unless holding a strong hand to defend).',
+    },
     setupAiLevels: 'AI Difficulty',
     setupStartBtn: 'Start Game',
     playersCount: (n) => `${n}P`,

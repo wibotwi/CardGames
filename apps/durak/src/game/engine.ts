@@ -16,6 +16,7 @@ import {
   getMaxCardsForBout,
   getNextActiveSeatAfter,
   getNextValidDefenderAfter,
+  getOutOfTurnOpeningThrowInCards,
   getSeatsForConfig,
   getTeamForSeat,
   getUndefendedIndices,
@@ -36,12 +37,33 @@ function findNextThrowInActor(
   passedSeats: readonly Seat[]
 ): Seat | null {
   if (state.table.length >= state.boutCardLimit) return null;
+  if (state.hands[state.defenderSeat].length === 0 && !state.defenderTaking) {
+    return null;
+  }
   const eligible = getEligibleThrowInSeats(state);
-  for (const seat of eligible) {
-    if (passedSeats.includes(seat)) continue;
-    if (state.hands[state.defenderSeat].length === 0 && !state.defenderTaking) {
-      return null;
+  if (eligible.length === 0) return null;
+
+  const owner = state.throwInOwnerSeat ?? state.attackerSeat;
+  let startIdx = eligible.indexOf(owner);
+  if (startIdx === -1) {
+    const ownerTableIdx = state.seats.indexOf(owner);
+    if (ownerTableIdx !== -1) {
+      for (let offset = 1; offset <= state.seats.length; offset++) {
+        const candidate =
+          state.seats[(ownerTableIdx + offset) % state.seats.length];
+        const idx = eligible.indexOf(candidate);
+        if (idx !== -1) {
+          startIdx = idx;
+          break;
+        }
+      }
     }
+    if (startIdx === -1) startIdx = 0;
+  }
+
+  for (let i = 0; i < eligible.length; i++) {
+    const seat = eligible[(startIdx + i) % eligible.length];
+    if (passedSeats.includes(seat)) continue;
     return seat;
   }
   return null;
@@ -132,6 +154,7 @@ export function createNewDurakGame(
     table: [],
     attackerSeat,
     defenderSeat,
+    throwInOwnerSeat: attackerSeat,
     activeActorSeat: attackerSeat,
     passedSeats: [],
     deferredSeats: [],
@@ -160,15 +183,19 @@ export function playAttackCard(
   seat: Seat,
   cardId: string
 ): DurakState {
-  if (state.phase !== 'attack' && state.phase !== 'throwInAfterTake') {
-    return state;
-  }
-  if (state.activeActorSeat !== seat) {
-    return state;
-  }
+  const isOnTurn =
+    (state.phase === 'attack' || state.phase === 'throwInAfterTake') &&
+    state.activeActorSeat === seat;
 
-  const legal = getLegalAttackCards(state, seat);
-  const card = legal.find((c) => c.id === cardId);
+  let card: Card | undefined;
+  if (isOnTurn) {
+    const legal = getLegalAttackCards(state, seat);
+    card = legal.find((c) => c.id === cardId);
+  } else {
+    // Classic Durak nuance: any eligible attacker may add the bout's opening rank («заходная») at any time
+    const openingLegal = getOutOfTurnOpeningThrowInCards(state, seat);
+    card = openingLegal.find((c) => c.id === cardId);
+  }
   if (!card) return state;
 
   const nextHands: Record<Seat, Card[]> = {
@@ -186,17 +213,31 @@ export function playAttackCard(
     card,
   };
 
+  // On-turn play keeps throw-in ownership on `seat`; out-of-turn opening-rank throw-in preserves the current floor owner.
+  const nextOwner: Seat = isOnTurn
+    ? seat
+    : (state.throwInOwnerSeat ?? state.attackerSeat);
+
   if (state.phase === 'throwInAfterTake') {
+    const preservedPassed = state.passedSeats.filter((s) => s !== seat);
     const intermediate: DurakState = {
       ...state,
       hands: nextHands,
       table: nextTable,
-      passedSeats: [],
+      throwInOwnerSeat: nextOwner,
+      passedSeats: preservedPassed,
       deferredSeats: [],
       lastAction,
     };
-    const nextActor = findNextThrowInActor(intermediate, []);
-    if (nextActor === null || nextTable.length >= state.boutCardLimit) {
+    if (nextTable.length >= state.boutCardLimit) {
+      return {
+        ...intermediate,
+        phase: 'boutComplete',
+        lastBoutResult: 'taken',
+      };
+    }
+    const nextActor = findNextThrowInActor(intermediate, preservedPassed);
+    if (nextActor === null) {
       return {
         ...intermediate,
         phase: 'boutComplete',
@@ -205,6 +246,7 @@ export function playAttackCard(
     }
     return {
       ...intermediate,
+      throwInOwnerSeat: nextActor,
       activeActorSeat: nextActor,
     };
   }
@@ -214,6 +256,7 @@ export function playAttackCard(
     phase: 'defend',
     hands: nextHands,
     table: nextTable,
+    throwInOwnerSeat: nextOwner,
     activeActorSeat: state.defenderSeat,
     passedSeats: [],
     deferredSeats: [],
@@ -290,6 +333,7 @@ export function playDefenseCard(
   return {
     ...updated,
     phase: 'attack',
+    throwInOwnerSeat: nextActor,
     activeActorSeat: nextActor,
   };
 }
@@ -345,6 +389,7 @@ export function transferAttack(state: DurakState, cardId: string): DurakState {
     table: nextTable,
     attackerSeat: prevDef,
     defenderSeat: nextDef,
+    throwInOwnerSeat: prevDef,
     activeActorSeat: nextDef,
     boutCardLimit: nextLimit,
     passedSeats: [],
@@ -395,6 +440,7 @@ export function declareTake(state: DurakState): DurakState {
   return {
     ...takingState,
     phase: 'throwInAfterTake',
+    throwInOwnerSeat: nextActor,
     activeActorSeat: nextActor,
   };
 }
@@ -431,6 +477,7 @@ export function passThrowIn(
       ...state,
       passedSeats: nextPassed,
       deferredSeats: nextDeferred,
+      throwInOwnerSeat: nextActor,
       activeActorSeat: nextActor,
       lastAction,
     };
@@ -452,6 +499,7 @@ export function passThrowIn(
       ...state,
       passedSeats: nextPassed.filter((s) => s !== secondChanceSeat),
       deferredSeats: prevDeferred,
+      throwInOwnerSeat: secondChanceSeat,
       activeActorSeat: secondChanceSeat,
       lastAction,
     };
@@ -686,6 +734,7 @@ export function collectBout(state: DurakState): DurakState {
     table: [],
     attackerSeat: nextAttacker,
     defenderSeat: nextDefender,
+    throwInOwnerSeat: nextAttacker,
     activeActorSeat: nextAttacker,
     passedSeats: [],
     deferredSeats: [],
