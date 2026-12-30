@@ -2,7 +2,7 @@
   "expo": {
     "name": "Durak",
     "slug": "durak",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.wibotwi.durak",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#0B3B2B",
         "foregroundImage": "./assets/android-icon-foreground.png",
