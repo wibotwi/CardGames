@@ -485,35 +485,64 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       </View>
 
       {(trump || topCard) && (
-        <View
-          style={[
-            styles.trumpBadge,
-            {
-              backgroundColor: topCard
-                ? PALETTE.gold
-                : 'rgba(217, 177, 84, 0.28)',
-            },
-          ]}
-        >
-          <Text
+        <>
+          <View
             style={[
-              styles.trumpBadgeText,
+              styles.trumpBadge,
+              styles.trumpBadgeTopRight,
               {
-                fontSize: Math.max(8, Math.round(width * 0.135)),
-                color: topCard ? '#1E1505' : '#8A6008',
+                backgroundColor: topCard
+                  ? PALETTE.gold
+                  : 'rgba(217, 177, 84, 0.28)',
               },
             ]}
           >
-            {'★\uFE0E'}
-          </Text>
-        </View>
+            <Text
+              style={[
+                styles.trumpBadgeText,
+                {
+                  fontSize: Math.max(8, Math.round(width * 0.135)),
+                  color: topCard ? '#1E1505' : '#8A6008',
+                },
+              ]}
+            >
+              {'★\uFE0E'}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.trumpBadge,
+              styles.trumpBadgeBottomLeft,
+              {
+                backgroundColor: topCard
+                  ? PALETTE.gold
+                  : 'rgba(217, 177, 84, 0.28)',
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.trumpBadgeText,
+                {
+                  fontSize: Math.max(8, Math.round(width * 0.135)),
+                  color: topCard ? '#1E1505' : '#8A6008',
+                },
+              ]}
+            >
+              {'★\uFE0E'}
+            </Text>
+          </View>
+        </>
       )}
 
       {pointHint !== undefined && pointHint > 0 && !topCard && width >= 62 && (
         <Text
           style={[
             styles.ptsHint,
-            { fontSize: Math.max(7.5, Math.round(width * 0.115)) },
+            {
+              fontSize: Math.max(7.5, Math.round(width * 0.115)),
+              bottom: trump ? Math.max(18, Math.round(width * 0.26)) : 4,
+            },
           ]}
         >
           {pointHint}
@@ -715,11 +744,17 @@ const styles = StyleSheet.create({
   },
   trumpBadge: {
     position: 'absolute',
-    top: 3,
-    right: 3,
     borderRadius: 4,
     paddingHorizontal: 3.5,
     paddingVertical: 1,
+  },
+  trumpBadgeTopRight: {
+    top: 3,
+    right: 3,
+  },
+  trumpBadgeBottomLeft: {
+    bottom: 3,
+    left: 3,
   },
   trumpBadgeText: {
     fontWeight: '900',
