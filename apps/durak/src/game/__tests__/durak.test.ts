@@ -18,6 +18,7 @@ import {
 } from '../engine';
 import {
   canBeatCard,
+  getActiveAttackerDefendFollowUpCards,
   getEligibleThrowInSeats,
   getLegalTransferCards,
   getOutOfTurnOpeningThrowInCards,
@@ -981,5 +982,69 @@ describe('Durak throw-in ownership, out-of-turn opening rank (заходная) 
     expect(
       chooseAiAttackAction(makePartnerState(strongHandWithTrumps, 'aggressive'), 2, () => 0.5)
     ).toEqual({ type: 'pass' });
+  });
+
+  it('lets the active attacker keep tapping multiple matching cards during defend without waiting for defense animations', () => {
+    const base = createNewDurakGame(
+      { gameFormat: 'teams2v2', mode: 'podkidnoy', deckSize: 36 },
+      seededRng(205)
+    );
+    let state: DurakState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'attack',
+      attackerSeat: 0,
+      defenderSeat: 1,
+      throwInOwnerSeat: 0,
+      activeActorSeat: 0,
+      boutCardLimit: 5,
+      table: [
+        {
+          attack: createCard('clubs', '6'),
+          defense: createCard('clubs', '10'),
+          attackedBy: 0,
+          defendedBy: 1,
+        },
+      ],
+      hands: {
+        0: [
+          createCard('spades', '10'),
+          createCard('diamonds', '10'),
+          createCard('spades', '6'),
+          createCard('clubs', 'A'),
+        ],
+        1: [
+          createCard('spades', 'Q'),
+          createCard('diamonds', 'Q'),
+          createCard('hearts', '7'),
+        ], // 3 cards -> can take up to 3 undefended attacks
+        2: [createCard('clubs', '9')],
+        3: [createCard('diamonds', '9')],
+        4: [],
+      },
+    };
+
+    // Human taps 10_spades -> phase becomes 'defend', but human STILL owns the floor
+    state = playAttackCard(state, 0, '10_spades');
+    expect(state.phase).toBe('defend');
+    expect(state.table).toHaveLength(2);
+
+    // Immediately (while still in 'defend'!), both 10_diamonds AND 6_spades are available to tap (not A_clubs)
+    expect(
+      getActiveAttackerDefendFollowUpCards(state, 0).map((c) => c.id)
+    ).toEqual(['10_diamonds', '6_spades']);
+
+    // Rapid-tap 10_diamonds and 6_spades back-to-back without waiting for defender!
+    state = playAttackCard(state, 0, '10_diamonds');
+    expect(state.phase).toBe('defend');
+    expect(state.table).toHaveLength(3);
+
+    state = playAttackCard(state, 0, '6_spades');
+    expect(state.phase).toBe('defend');
+    expect(state.table).toHaveLength(4);
+    expect(state.throwInOwnerSeat).toBe(0);
+
+    // Defender now has 3 cards and 3 undefended attacks on table -> no more follow-ups allowed
+    expect(getActiveAttackerDefendFollowUpCards(state, 0)).toEqual([]);
   });
 });

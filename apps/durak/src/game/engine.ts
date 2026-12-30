@@ -8,6 +8,7 @@ import {
   canBeatCard,
   DEFAULT_DURAK_SETTINGS,
   findLowestTrumpHolder,
+  getActiveAttackerDefendFollowUpCards,
   getActiveSeats,
   getEffectiveDeckSize,
   getEligibleThrowInSeats,
@@ -192,9 +193,14 @@ export function playAttackCard(
     const legal = getLegalAttackCards(state, seat);
     card = legal.find((c) => c.id === cardId);
   } else {
-    // Classic Durak nuance: any eligible attacker may add the bout's opening rank («заходная») at any time
-    const openingLegal = getOutOfTurnOpeningThrowInCards(state, seat);
-    card = openingLegal.find((c) => c.id === cardId);
+    // Active floor owner can keep piling on any table-rank card during 'defend' without waiting for animations,
+    // and any eligible attacker can throw in the bout's opening rank («заходная») at any time.
+    const followUpLegal = getActiveAttackerDefendFollowUpCards(state, seat);
+    card = followUpLegal.find((c) => c.id === cardId);
+    if (!card) {
+      const openingLegal = getOutOfTurnOpeningThrowInCards(state, seat);
+      card = openingLegal.find((c) => c.id === cardId);
+    }
   }
   if (!card) return state;
 

@@ -345,6 +345,34 @@ export function getOutOfTurnOpeningThrowInCards(
 }
 
 /**
+ * Returns cards from `seat`'s hand that the active floor owner (`throwInOwnerSeat`)
+ * can immediately pile onto the attack during `phase === 'defend'` without waiting
+ * for the defender's animation or turn prompt.
+ */
+export function getActiveAttackerDefendFollowUpCards(
+  state: DurakState,
+  seat: Seat
+): Card[] {
+  if (state.phase !== 'defend') return [];
+  if (state.table.length === 0) return [];
+  if (state.table.length >= state.boutCardLimit) return [];
+  if (seat === state.defenderSeat) return [];
+  if ((state.throwInOwnerSeat ?? state.attackerSeat) !== seat) return [];
+  if (state.hands[seat].length === 0) return [];
+
+  const undefendedCount = getUndefendedIndices(state.table).length;
+  if (undefendedCount >= state.hands[state.defenderSeat].length) {
+    return [];
+  }
+  if (!getEligibleThrowInSeats(state).includes(seat)) {
+    return [];
+  }
+
+  const tableRanks = getRanksOnTable(state.table);
+  return state.hands[seat].filter((c) => tableRanks.has(c.rank));
+}
+
+/**
  * Returns cards from `defenderSeat`'s hand that can legally beat `table[targetIndex].attack`.
  */
 export function getLegalDefenseCardsForPair(

@@ -51,6 +51,7 @@ import {
 } from '../game/engine';
 import {
   canBeatCard,
+  getActiveAttackerDefendFollowUpCards,
   getAllPlayableDefenseCards,
   getEligibleThrowInSeats,
   getLegalAttackCards,
@@ -204,10 +205,14 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     return new Set<string>();
   }, [isHumanAttacking, isHumanDefending, transferMode, legalTransferCards, state]);
 
-  // Cards matching the bout's opening rank («заходная») can be thrown in anytime out of turn
+  // Cards that can be tapped immediately without waiting for animations or turn prompts:
+  // 1) Any table-rank card while you own the attack floor during 'defend' (rapid multi-card attack!)
+  // 2) Opening-rank («заходная») card at any time while another attacker holds the floor
   const outOfTurnOpeningCardIds = useMemo(() => {
     if (isHumanAttacking || isHumanDefending) return new Set<string>();
-    return new Set(getOutOfTurnOpeningThrowInCards(state, 0).map((c) => c.id));
+    const followUp = getActiveAttackerDefendFollowUpCards(state, 0);
+    const opening = getOutOfTurnOpeningThrowInCards(state, 0);
+    return new Set([...followUp, ...opening].map((c) => c.id));
   }, [isHumanAttacking, isHumanDefending, state]);
 
   const animationSpeed = state.settings.animationSpeed ?? 'normal';
