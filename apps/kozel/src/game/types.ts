@@ -58,7 +58,7 @@ export type FourQueensRule = 'off' | 'autoReshuffle' | 'orderGame';
 /** Special end-of-game titles for decisive shutout/near-shutout wins */
 export type GameEndTitle = 'blind' | 'oneEyed' | null;
 
-export type CardFaceStyle = 'classic' | 'russian' | 'minimal';
+export type CardFaceStyle = import('@card-games/core').CardFaceStyle;
 
 export type CardBackStyle =
   | 'crimson'

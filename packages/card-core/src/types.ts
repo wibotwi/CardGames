@@ -23,7 +23,7 @@ export interface Card<R extends Rank = Rank> {
   rank: R;
 }
 
-export type CardFaceStyle = 'classic' | 'russian' | 'minimal';
+export type CardFaceStyle = 'classic' | 'russian' | 'minimal' | 'jumbo';
 
 export type CardBackStyle =
   | 'crimson'

@@ -447,11 +447,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       classic: 'Классика',
       russian: 'Атласная',
       minimal: 'Современная (4 цвета)',
+      jumbo: 'Крупная',
     },
     cardFaceDescs: {
       classic: 'Европейские гравированные портреты и классические масти',
       russian: 'Русская «Атласная» колода на тёплой бумаге с золотой рамкой',
-      minimal: 'Ар-деко гербы и 4 ярких цвета мастей (♥ ♦ ♣ ♠)',
+      minimal: 'Ар-деко гербы и 4 ярких цвета мастей (♥\uFE0E ♦\uFE0E ♣\uFE0E ♠\uFE0E)',
+      jumbo: 'Крупные индексы сверху и полноразмерные портреты без нижнего угла',
     },
     cardBackLabels: {
       crimson: 'Бордо Дамаск',
@@ -800,11 +802,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       classic: 'Classic Royal',
       russian: 'Russian Atlas',
       minimal: 'Modern (4-Color)',
+      jumbo: 'Jumbo',
     },
     cardFaceDescs: {
       classic: 'Engraved European court portraits & traditional suit pips',
       russian: 'Vintage Russian Atlas deck on warm satin paper with gold trim',
-      minimal: 'Art-Deco heraldic crests & crisp 4-color suits (♥ ♦ ♣ ♠)',
+      minimal: 'Art-Deco heraldic crests & crisp 4-color suits (♥\uFE0E ♦\uFE0E ♣\uFE0E ♠\uFE0E)',
+      jumbo: 'Large top indices & full-bleed artwork with no bottom corner',
     },
     cardBackLabels: {
       crimson: 'Crimson Damask',

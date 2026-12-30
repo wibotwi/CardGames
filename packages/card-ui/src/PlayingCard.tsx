@@ -32,6 +32,11 @@ const COURT_ART: Record<CardFaceStyle, Record<CourtRank, number>> = {
     Q: require('../assets/cards/faces/modern_Q.jpg'),
     J: require('../assets/cards/faces/modern_J.jpg'),
   },
+  jumbo: {
+    K: require('../assets/cards/faces/classic_K.jpg'),
+    Q: require('../assets/cards/faces/classic_Q.jpg'),
+    J: require('../assets/cards/faces/classic_J.jpg'),
+  },
 };
 
 const BACK_ART: Record<CardBackStyle, number> = {
@@ -47,6 +52,7 @@ const BACK_ART: Record<CardBackStyle, number> = {
 
 export const ALL_CARD_FACE_STYLES: CardFaceStyle[] = [
   'classic',
+  'jumbo',
   'russian',
   'minimal',
 ];
@@ -224,16 +230,31 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   const rankLabel = RANK_SHORT[language][card.rank];
   const suitGlyph = SUIT_GLYPH[card.suit];
 
+  const isJumbo = faceStyle === 'jumbo';
+  const isTen = card.rank === '10';
   const cornerRadius = Math.max(
     6,
     Math.round(width * (faceStyle === 'minimal' ? 0.13 : 0.11))
   );
-  const rankFontSize = Math.max(
-    10,
-    Math.round(width * (faceStyle === 'minimal' ? 0.24 : 0.22))
+  const cornerInsetX = Math.max(2, Math.round(width * 0.035));
+  const cornerInsetY = Math.max(2, Math.round(height * 0.025));
+  const baseRankSize = Math.max(
+    9,
+    Math.round(width * (faceStyle === 'minimal' ? 0.195 : 0.18))
   );
-  const smallSuitSize = Math.max(9, Math.round(width * 0.18));
-  const centerSuitSize = Math.max(18, Math.round(width * 0.44));
+  const rankFontSize = isTen
+    ? Math.max(8, Math.round(baseRankSize * 0.85))
+    : baseRankSize;
+  const smallSuitSize = Math.max(8, Math.round(width * 0.155));
+  const centerSuitSize = Math.max(18, Math.round(width * 0.42));
+
+  // Jumbo layout measurements
+  const jumboHeaderH = Math.max(16, Math.round(height * 0.3));
+  const jumboRankSize = Math.max(
+    11,
+    Math.round(width * (isTen ? 0.255 : 0.3))
+  );
+  const jumboSuitSize = Math.max(10, Math.round(width * 0.25));
 
   const inkColor = getCardInkColor(card.suit, faceStyle);
   const paperColor = getPaperColor(faceStyle, dimmed);
@@ -251,12 +272,132 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               ? '#CBB993'
               : PALETTE.cardBorder;
 
-  const artPadX = Math.max(6, Math.round(width * 0.15));
-  const artPadY = Math.max(8, Math.round(height * 0.13));
-  const artW = Math.max(18, width - artPadX * 2);
+  // Dedicated side gutters keep corner letters/suits completely clear of court portraits & pips
+  const artPadX = Math.max(9, Math.round(width * 0.205));
+  const artPadY = Math.max(6, Math.round(height * 0.095));
+  const artW = Math.max(16, width - artPadX * 2);
   const artH = Math.max(24, height - artPadY * 2);
 
+  const renderJumboArtwork = () => {
+    const bodyRadius = Math.max(4, cornerRadius - 1);
+    if (isCourtRank(card.rank)) {
+      const portraitSrc = COURT_ART.jumbo[card.rank];
+      // classic_K is double-headed; crop neatly to the upright top half so J/Q/K all look like single upright portraits
+      const isDoubleHeaded = card.rank === 'K';
+      return (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.jumboArtBox,
+            {
+              top: jumboHeaderH,
+              borderBottomLeftRadius: bodyRadius,
+              borderBottomRightRadius: bodyRadius,
+              borderTopColor: 'rgba(160, 142, 108, 0.28)',
+              borderTopWidth: 1,
+            },
+          ]}
+        >
+          <Image
+            source={portraitSrc}
+            style={
+              isDoubleHeaded
+                ? styles.jumboKingCropImage
+                : styles.jumboUprightCropImage
+            }
+            resizeMode="cover"
+          />
+        </View>
+      );
+    }
+
+    if (card.rank === 'A') {
+      const medallionSize = Math.round(width * 0.62);
+      return (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.jumboArtBox,
+            styles.jumboSuitCenter,
+            {
+              top: jumboHeaderH,
+              borderBottomLeftRadius: bodyRadius,
+              borderBottomRightRadius: bodyRadius,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.aceMedallion,
+              {
+                width: medallionSize,
+                height: medallionSize,
+                borderRadius: Math.round(medallionSize / 2),
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.centerGlyph,
+                {
+                  fontSize: Math.round(width * 0.52),
+                  color: inkColor,
+                  lineHeight: Math.round(width * 0.56),
+                },
+              ]}
+            >
+              {suitGlyph}
+            </Text>
+          </View>
+        </View>
+      );
+    }
+
+    return (
+      <View
+        pointerEvents="none"
+        style={[
+          styles.jumboArtBox,
+          styles.jumboSuitCenter,
+          {
+            top: jumboHeaderH,
+            borderBottomLeftRadius: bodyRadius,
+            borderBottomRightRadius: bodyRadius,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.centerGlyph,
+            {
+              fontSize: Math.round(width * 0.54),
+              color: inkColor,
+              lineHeight: Math.round(width * 0.58),
+            },
+          ]}
+        >
+          {suitGlyph}
+        </Text>
+        {topCard && topTrumpLabel && width >= 54 && (
+          <Text
+            style={[
+              styles.topBannerLabel,
+              { fontSize: Math.max(7, Math.round(width * 0.11)), marginTop: 1 },
+            ]}
+            numberOfLines={1}
+          >
+            {topTrumpLabel}
+          </Text>
+        )}
+      </View>
+    );
+  };
+
   const renderCenterArtwork = () => {
+    if (isJumbo) {
+      return renderJumboArtwork();
+    }
+
     if (isCourtRank(card.rank)) {
       const portraitSrc = COURT_ART[faceStyle][card.rank];
       return (
@@ -282,21 +423,12 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
             style={styles.courtImage}
             resizeMode="cover"
           />
-          <View style={styles.courtSuitPill}>
-            <Text
-              style={[
-                styles.courtSuitGlyph,
-                { fontSize: Math.max(8, Math.round(width * 0.15)), color: inkColor },
-              ]}
-            >
-              {suitGlyph}
-            </Text>
-          </View>
         </View>
       );
     }
 
     if (card.rank === 'A') {
+      const medallionSize = Math.round(width * 0.5);
       return (
         <View style={styles.center}>
           <View
@@ -309,9 +441,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
                 borderWidth: 2,
               },
               {
-                width: Math.round(width * 0.58),
-                height: Math.round(width * 0.58),
-                borderRadius: Math.round(width * 0.29),
+                width: medallionSize,
+                height: medallionSize,
+                borderRadius: Math.round(medallionSize / 2),
               },
             ]}
           >
@@ -319,9 +451,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               style={[
                 styles.centerGlyph,
                 {
-                  fontSize: Math.round(centerSuitSize * 1.1),
+                  fontSize: Math.round(centerSuitSize * 0.96),
                   color: inkColor,
-                  lineHeight: Math.round(centerSuitSize * 1.15),
+                  lineHeight: Math.round(centerSuitSize * 1.04),
                 },
               ]}
             >
@@ -339,9 +471,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
             style={[
               styles.centerGlyph,
               {
-                fontSize: Math.round(centerSuitSize * 0.96),
+                fontSize: Math.round(centerSuitSize * 0.92),
                 color: inkColor,
-                lineHeight: Math.round(centerSuitSize * 1.02),
+                lineHeight: Math.round(centerSuitSize * 0.98),
               },
             ]}
           >
@@ -363,10 +495,10 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     }
 
     const pips = NUMBER_PIPS[card.rank as NumberRank] ?? NUMBER_PIPS['6'];
-    const pipFontSize = Math.max(9, Math.round(width * 0.18));
-    const pipBoxTop = Math.max(10, Math.round(height * 0.16));
-    const pipBoxLeft = Math.max(10, Math.round(width * 0.2));
-    const pipBoxW = Math.max(16, width - pipBoxLeft * 2);
+    const pipFontSize = Math.max(8.5, Math.round(width * 0.165));
+    const pipBoxTop = Math.max(9, Math.round(height * 0.12));
+    const pipBoxLeft = Math.max(12, Math.round(width * 0.26));
+    const pipBoxW = Math.max(14, width - pipBoxLeft * 2);
     const pipBoxH = Math.max(24, height - pipBoxTop * 2);
 
     return (
@@ -416,6 +548,12 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       </View>
     );
   };
+
+  const trumpBadgeBg = topCard
+    ? PALETTE.gold
+    : isJumbo && isCourtRank(card.rank)
+      ? 'rgba(255, 250, 236, 0.92)'
+      : 'rgba(217, 177, 84, 0.28)';
 
   const content = (
     <View
@@ -470,19 +608,82 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
 
       {renderCenterArtwork()}
 
-      <View style={styles.topCorner}>
-        <Text
-          style={[styles.rankText, { fontSize: rankFontSize, color: inkColor }]}
-          numberOfLines={1}
+      {isJumbo ? (
+        <View
+          style={[
+            styles.jumboHeader,
+            {
+              height: jumboHeaderH,
+              paddingHorizontal: cornerInsetX + 1,
+            },
+          ]}
         >
-          {rankLabel}
-        </Text>
-        <Text
-          style={[styles.suitSmall, { fontSize: smallSuitSize, color: inkColor }]}
+          <View style={styles.jumboIndexRow}>
+            <Text
+              style={[
+                styles.jumboRankText,
+                {
+                  fontSize: jumboRankSize,
+                  lineHeight: jumboRankSize + 2,
+                  color: inkColor,
+                  letterSpacing: isTen ? -1.4 : -0.6,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {rankLabel}
+            </Text>
+            <Text
+              style={[
+                styles.jumboSuitText,
+                {
+                  fontSize: jumboSuitSize,
+                  lineHeight: jumboSuitSize + 2,
+                  color: inkColor,
+                  marginLeft: Math.max(1, Math.round(width * 0.03)),
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {suitGlyph}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <View
+          style={[
+            styles.topCorner,
+            { top: cornerInsetY, left: cornerInsetX },
+          ]}
         >
-          {suitGlyph}
-        </Text>
-      </View>
+          <Text
+            style={[
+              styles.rankText,
+              {
+                fontSize: rankFontSize,
+                lineHeight: rankFontSize + 1,
+                color: inkColor,
+                letterSpacing: isTen ? -1.2 : -0.5,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {rankLabel}
+          </Text>
+          <Text
+            style={[
+              styles.suitSmall,
+              {
+                fontSize: smallSuitSize,
+                lineHeight: smallSuitSize + 1,
+                color: inkColor,
+              },
+            ]}
+          >
+            {suitGlyph}
+          </Text>
+        </View>
+      )}
 
       {(trump || topCard) && (
         <>
@@ -501,7 +702,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               style={[
                 styles.trumpBadgeText,
                 {
-                  fontSize: Math.max(8, Math.round(width * 0.135)),
+                  fontSize: Math.max(8, Math.round(width * 0.13)),
                   color: topCard ? '#1E1505' : '#8A6008',
                 },
               ]}
@@ -514,9 +715,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               styles.trumpBadge,
               styles.trumpBadgeBottomLeft,
               {
-                backgroundColor: topCard
-                  ? PALETTE.gold
-                  : 'rgba(217, 177, 84, 0.28)',
+                backgroundColor: trumpBadgeBg,
+                borderWidth: isJumbo && isCourtRank(card.rank) && !topCard ? 0.75 : 0,
+                borderColor: '#D9B154',
               },
             ]}
           >
@@ -524,7 +725,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               style={[
                 styles.trumpBadgeText,
                 {
-                  fontSize: Math.max(8, Math.round(width * 0.135)),
+                  fontSize: Math.max(8, Math.round(width * 0.13)),
                   color: topCard ? '#1E1505' : '#8A6008',
                 },
               ]}
@@ -536,32 +737,70 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       )}
 
       {pointHint !== undefined && pointHint > 0 && !topCard && width >= 62 && (
-        <Text
+        <View
+          pointerEvents="none"
           style={[
-            styles.ptsHint,
-            {
-              fontSize: Math.max(7.5, Math.round(width * 0.115)),
-              bottom: trump ? Math.max(18, Math.round(width * 0.26)) : 4,
-            },
+            styles.ptsHintWrap,
+            isJumbo
+              ? {
+                  bottom: 3,
+                  right: 4,
+                  backgroundColor: isCourtRank(card.rank)
+                    ? 'rgba(255, 250, 236, 0.86)'
+                    : 'transparent',
+                }
+              : {
+                  bottom: trump ? Math.max(18, Math.round(width * 0.26)) : 4,
+                  left: 5,
+                },
           ]}
         >
-          {pointHint}
-        </Text>
+          <Text
+            style={[
+              styles.ptsHintText,
+              { fontSize: Math.max(7.5, Math.round(width * 0.115)) },
+            ]}
+          >
+            {pointHint}
+          </Text>
+        </View>
       )}
 
-      <View style={styles.bottomCorner}>
-        <Text
-          style={[styles.rankText, { fontSize: rankFontSize, color: inkColor }]}
-          numberOfLines={1}
+      {!isJumbo && (
+        <View
+          style={[
+            styles.bottomCorner,
+            { bottom: cornerInsetY, right: cornerInsetX },
+          ]}
         >
-          {rankLabel}
-        </Text>
-        <Text
-          style={[styles.suitSmall, { fontSize: smallSuitSize, color: inkColor }]}
-        >
-          {suitGlyph}
-        </Text>
-      </View>
+          <Text
+            style={[
+              styles.rankText,
+              {
+                fontSize: rankFontSize,
+                lineHeight: rankFontSize + 1,
+                color: inkColor,
+                letterSpacing: isTen ? -1.2 : -0.5,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {rankLabel}
+          </Text>
+          <Text
+            style={[
+              styles.suitSmall,
+              {
+                fontSize: smallSuitSize,
+                lineHeight: smallSuitSize + 1,
+                color: inkColor,
+              },
+            ]}
+          >
+            {suitGlyph}
+          </Text>
+        </View>
+      )}
 
       {dimmed && (
         <View
@@ -679,16 +918,47 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  courtSuitPill: {
+  jumboHeader: {
     position: 'absolute',
-    top: 2,
-    right: 2,
-    backgroundColor: 'rgba(255, 253, 246, 0.88)',
-    borderRadius: 4,
-    paddingHorizontal: 2,
+    top: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
   },
-  courtSuitGlyph: {
+  jumboIndexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  jumboRankText: {
     fontWeight: '900',
+  },
+  jumboSuitText: {
+    fontWeight: '800',
+  },
+  jumboArtBox: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+  },
+  jumboSuitCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  jumboKingCropImage: {
+    position: 'absolute',
+    top: 0,
+    left: '-12%',
+    width: '124%',
+    height: '194%',
+  },
+  jumboUprightCropImage: {
+    position: 'absolute',
+    top: '-2%',
+    left: '-6%',
+    width: '112%',
+    height: '158%',
   },
   aceMedallion: {
     alignItems: 'center',
@@ -723,15 +993,10 @@ const styles = StyleSheet.create({
   },
   topCorner: {
     position: 'absolute',
-    top: 3,
-    left: 4,
     alignItems: 'center',
-    lineHeight: 14,
   },
   bottomCorner: {
     position: 'absolute',
-    bottom: 3,
-    right: 4,
     alignItems: 'center',
     transform: [{ rotate: '180deg' }],
   },
@@ -749,12 +1014,12 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   trumpBadgeTopRight: {
-    top: 3,
-    right: 3,
+    top: 2.5,
+    right: 2.5,
   },
   trumpBadgeBottomLeft: {
-    bottom: 3,
-    left: 3,
+    bottom: 2.5,
+    left: 2.5,
   },
   trumpBadgeText: {
     fontWeight: '900',
@@ -772,12 +1037,14 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.4,
   },
-  ptsHint: {
+  ptsHintWrap: {
     position: 'absolute',
-    bottom: 4,
-    left: 5,
-    color: 'rgba(24, 30, 36, 0.42)',
-    fontWeight: '700',
+    borderRadius: 4,
+    paddingHorizontal: 2.5,
+  },
+  ptsHintText: {
+    color: 'rgba(24, 30, 36, 0.52)',
+    fontWeight: '800',
   },
   dimmedVeil: {
     position: 'absolute',
