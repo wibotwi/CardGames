@@ -499,12 +499,12 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
             style={[
               styles.trumpBadgeText,
               {
-                fontSize: Math.max(7.5, Math.round(width * 0.125)),
-                color: topCard ? '#1E1505' : '#7D580E',
+                fontSize: Math.max(8, Math.round(width * 0.135)),
+                color: topCard ? '#1E1505' : '#8A6008',
               },
             ]}
           >
-            {topCard ? '★' : language === 'ru' ? 'К' : 'T'}
+            {'★\uFE0E'}
           </Text>
         </View>
       )}
