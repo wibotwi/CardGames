@@ -59,8 +59,7 @@ export interface DurakTranslations {
   seatActionPass: string;
 
   // 2v2 Partner auto-bubble signals
-  partnerCanAdd: (count: number) => string;
-  partnerOnlyHigh: string;
+  partnerHasCards: string;
   partnerNothing: string;
 
   btnBito: string;
@@ -236,9 +235,7 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     seatActionTake: 'Берёт!',
     seatActionPass: 'Пас',
 
-    partnerCanAdd: (count) =>
-      count > 1 ? `Могу добавить (${count})` : 'Могу добавить',
-    partnerOnlyHigh: 'Только крупная',
+    partnerHasCards: 'Есть что добавить',
     partnerNothing: 'У меня нет',
 
     btnBito: 'Бито',
@@ -422,8 +419,7 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     seatActionTake: 'Taking!',
     seatActionPass: 'Pass',
 
-    partnerCanAdd: (count) => (count > 1 ? `Can add (${count})` : 'Can add'),
-    partnerOnlyHigh: 'Only high / trump',
+    partnerHasCards: 'Have something',
     partnerNothing: 'Nothing to add',
 
     btnBito: 'Done (Бито)',

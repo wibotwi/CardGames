@@ -543,7 +543,7 @@ describe('Durak v1.2 enhancements: hand sorting, action metadata, multi-card tra
     expect(finished.lastBoutResult).toBe('beaten');
   });
 
-  it('computes honest partner throw-in signals in 2v2 Relaxed mode and hides them in Strict mode', () => {
+  it('computes fair binary partner throw-in signals in 2v2 Relaxed mode (no counts or strength leaks) and hides them in Strict mode', () => {
     const base = createNewDurakGame(
       { gameFormat: 'teams2v2', mode: 'podkidnoy', deckSize: 36, partnerTalk: 'relaxed' },
       seededRng(93)
@@ -554,6 +554,7 @@ describe('Durak v1.2 enhancements: hand sorting, action metadata, multi-card tra
       phase: 'attack',
       attackerSeat: 0,
       defenderSeat: 1,
+      throwInOwnerSeat: 0,
       activeActorSeat: 0,
       boutCardLimit: 5,
       table: [
@@ -565,7 +566,7 @@ describe('Durak v1.2 enhancements: hand sorting, action metadata, multi-card tra
         },
       ],
       hands: {
-        0: [createCard('diamonds', 'K')],
+        0: [createCard('diamonds', 'K'), createCard('hearts', '8')],
         1: [createCard('clubs', '9'), createCard('diamonds', '9')],
         2: partnerHand,
         3: [createCard('clubs', 'Q')],
@@ -579,22 +580,33 @@ describe('Durak v1.2 enhancements: hand sorting, action metadata, multi-card tra
       getPartnerThrowInSignal(makeState([createCard('clubs', '8')], 'strict'))
     ).toBeNull();
 
-    // Relaxed mode: partner has cheap throw-in cards -> willAdd
+    // Relaxed mode: partner has multiple cards -> only says hasCards (no count!)
     expect(
       getPartnerThrowInSignal(
         makeState([createCard('clubs', '8'), createCard('diamonds', '10')], 'relaxed')
       )
-    ).toEqual({ kind: 'willAdd', legalCount: 2 });
+    ).toEqual({ kind: 'hasCards' });
 
-    // Relaxed mode: partner only has a high trump -> holdingHigh
-    expect(
-      getPartnerThrowInSignal(makeState([createCard('hearts', '10'), createCard('clubs', '6')], 'relaxed'))
-    ).toEqual({ kind: 'holdingHigh', legalCount: 1 });
+    // Relaxed mode: partner only has a high trump -> ALSO just says hasCards (never leaks rank/trump!)
+    const partnerHighTrumpState = makeState(
+      [createCard('hearts', '10'), createCard('clubs', '6')],
+      'relaxed'
+    );
+    expect(getPartnerThrowInSignal(partnerHighTrumpState)).toEqual({
+      kind: 'hasCards',
+    });
+
+    // If human defers to partner and partner chooses NOT to play their high trump, turn returns to human!
+    const deferred = passThrowIn(partnerHighTrumpState, 0, true);
+    expect(deferred.activeActorSeat).toBe(2);
+    const afterPartnerDeclines = passThrowIn(deferred, 2);
+    expect(afterPartnerDeclines.phase).toBe('attack');
+    expect(afterPartnerDeclines.activeActorSeat).toBe(0);
 
     // Relaxed mode: partner has no matching rank -> none
     expect(
       getPartnerThrowInSignal(makeState([createCard('clubs', '6'), createCard('diamonds', '7')], 'relaxed'))
-    ).toEqual({ kind: 'none', legalCount: 0 });
+    ).toEqual({ kind: 'none' });
   });
 
   it('reconsiders neighbors among remaining active players when players finish in Solo FFA, but not while deck still has cards', () => {

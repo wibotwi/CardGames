@@ -652,7 +652,6 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       | 'transfer'
       | 'pass'
       | 'partnerYes'
-      | 'partnerHigh'
       | 'partnerNone';
   } | null => {
     if (state.hands[seat].length === 0 && state.deck.length === 0) {
@@ -660,16 +659,10 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     }
     // 2v2 Relaxed auto-bubble right beneath Partner's seat badge when it's your turn to throw in
     if (seat === 2 && partnerSignal) {
-      if (partnerSignal.kind === 'willAdd') {
+      if (partnerSignal.kind === 'hasCards') {
         return {
-          text: `💬 ${t.partnerCanAdd(partnerSignal.legalCount)}`,
+          text: `💬 ${t.partnerHasCards}`,
           tone: 'partnerYes',
-        };
-      }
-      if (partnerSignal.kind === 'holdingHigh') {
-        return {
-          text: `💬 ${t.partnerOnlyHigh}`,
-          tone: 'partnerHigh',
         };
       }
       return {
@@ -774,7 +767,6 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                 role.tone === 'transfer' && styles.roleChipTransfer,
                 role.tone === 'pass' && styles.roleChipPass,
                 role.tone === 'partnerYes' && styles.roleChipPartnerYes,
-                role.tone === 'partnerHigh' && styles.roleChipPartnerHigh,
                 role.tone === 'partnerNone' && styles.roleChipPass,
               ]}
             >
@@ -1677,11 +1669,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(42, 168, 108, 0.28)',
     borderWidth: 1,
     borderColor: 'rgba(105, 224, 156, 0.55)',
-  },
-  roleChipPartnerHigh: {
-    backgroundColor: 'rgba(229, 185, 78, 0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(229, 185, 78, 0.45)',
   },
   roleChipText: {
     color: PALETTE.goldSoft,

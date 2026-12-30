@@ -314,16 +314,16 @@ export function chooseAiDefenseAction(
   return { type: 'defend', targetIndex, cardId: bestCover.id };
 }
 
-export type PartnerThrowInSignalKind = 'willAdd' | 'holdingHigh' | 'none';
+export type PartnerThrowInSignalKind = 'hasCards' | 'none';
 
 export interface PartnerThrowInSignal {
   kind: PartnerThrowInSignalKind;
-  legalCount: number;
 }
 
 /**
- * Computes an honest, non-cheating throw-in intent hint for the human's partner (Seat 2)
- * in 2 vs 2 Relaxed mode, based strictly on Seat 2's own hand and public table state.
+ * Computes a fair, non-cheating throw-in signal for the human's partner (Seat 2)
+ * in 2 vs 2 Relaxed mode: only indicates whether Seat 2 has something matching the table
+ * or nothing at all (never leaks card count or rank/trump strength).
  */
 export function getPartnerThrowInSignal(
   state: DurakState
@@ -337,14 +337,5 @@ export function getPartnerThrowInSignal(
   if (state.passedSeats.includes(2)) return null;
 
   const legal = getLegalAttackCards(state, 2);
-  if (legal.length === 0) {
-    return { kind: 'none', legalCount: 0 };
-  }
-
-  // Deterministic evaluation so the speech bubble stays steady and never flickers
-  const decision = chooseAiAttackAction(state, 2, () => 0.5);
-  if (decision.type === 'play') {
-    return { kind: 'willAdd', legalCount: legal.length };
-  }
-  return { kind: 'holdingHigh', legalCount: legal.length };
+  return { kind: legal.length > 0 ? 'hasCards' : 'none' };
 }
