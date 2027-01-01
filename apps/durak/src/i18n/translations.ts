@@ -67,6 +67,7 @@ export interface DurakTranslations {
   btnPassOthers: string;
   btnTake: string;
   btnTransfer: string;
+  btnRevert: string;
   btnCancel: string;
   btnNextGame: string;
   btnBackToMenu: string;
@@ -242,6 +243,7 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     btnPassOthers: 'Пас (уступить)',
     btnTake: 'Взять',
     btnTransfer: 'Перевести',
+    btnRevert: 'Отменить',
     btnCancel: 'Отмена',
     btnNextGame: 'Сыграть ещё',
     btnBackToMenu: 'В меню',
@@ -425,6 +427,7 @@ export const DURAK_TRANSLATIONS: Record<Language, DurakTranslations> = {
     btnPassOthers: 'Pass (let others)',
     btnTake: 'Take',
     btnTransfer: 'Transfer',
+    btnRevert: 'Undo',
     btnCancel: 'Cancel',
     btnNextGame: 'Play Again',
     btnBackToMenu: 'Menu',

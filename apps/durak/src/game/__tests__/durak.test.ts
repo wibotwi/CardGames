@@ -13,11 +13,14 @@ import {
   passThrowIn,
   playAttackCard,
   playDefenseCard,
+  revertLastDefenseCard,
   transferAttack,
   updateDurakSettings,
 } from '../engine';
 import {
   canBeatCard,
+  canRevertDefense,
+  chooseDefenseTargetIndex,
   getActiveAttackerDefendFollowUpCards,
   getEligibleThrowInSeats,
   getLegalTransferCards,
@@ -1055,5 +1058,193 @@ describe('Durak throw-in ownership, out-of-turn opening rank (заходная) 
 
     // Defender now has 3 cards and 3 undefended attacks on table -> no more follow-ups allowed
     expect(getActiveAttackerDefendFollowUpCards(state, 0)).toEqual([]);
+  });
+
+  it('allows reverting defense cards placed in the current uninterrupted defend phase, and blocks reverting once attackers respond or add cards', () => {
+    const base = createNewDurakGame(
+      { gameFormat: 'freeForAll', playerCount: 2, mode: 'perevodnoy', deckSize: 36 },
+      seededRng(206)
+    );
+
+    // Scenario 1: Two sevens (7♠, 7♥) came into the bout; trump is ♥.
+    let state: DurakState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'defend',
+      attackerSeat: 2,
+      defenderSeat: 0,
+      throwInOwnerSeat: 2,
+      activeActorSeat: 0,
+      boutCardLimit: 5,
+      defenseUndoStack: [],
+      table: [
+        { attack: createCard('spades', '7'), defense: null, attackedBy: 2, defendedBy: null },
+        { attack: createCard('hearts', '7'), defense: null, attackedBy: 2, defendedBy: null },
+      ],
+      hands: {
+        0: [
+          createCard('hearts', '10'),
+          createCard('spades', '9'),
+          createCard('clubs', 'Q'),
+        ],
+        1: [],
+        2: [createCard('clubs', '7'), createCard('diamonds', 'J')],
+        3: [],
+        4: [],
+      },
+    };
+
+    expect(canRevertDefense(state)).toBe(false);
+
+    // Defender accidentally covers 7♠ with trump 10♥ while 7♥ is still uncovered
+    state = playDefenseCard(state, 0, '10_hearts');
+    expect(state.phase).toBe('defend');
+    expect(canRevertDefense(state)).toBe(true);
+    expect(state.hands[0].some((c) => c.id === '10_hearts')).toBe(false);
+    expect(state.table[0].defense?.id).toBe('10_hearts');
+
+    // Revert returns 10♥ to defender's hand and uncovers 7♠
+    state = revertLastDefenseCard(state);
+    expect(state.phase).toBe('defend');
+    expect(canRevertDefense(state)).toBe(false);
+    expect(state.hands[0].some((c) => c.id === '10_hearts')).toBe(true);
+    expect(state.table[0].defense).toBeNull();
+    expect(state.table[0].defendedBy).toBeNull();
+
+    // Now defender covers 7♥ with 10♥ and 7♠ with 9♠ -> all covered, phase becomes 'attack', cannot revert
+    state = playDefenseCard(state, 1, '10_hearts');
+    expect(canRevertDefense(state)).toBe(true);
+    state = playDefenseCard(state, 0, '9_spades');
+    expect(state.phase).toBe('attack');
+    expect(canRevertDefense(state)).toBe(false);
+
+    // Scenario 2: Defender covers 7♠ with J♠, attacker then throws in J♦ -> J♠ CANNOT be reverted!
+    let jackState: DurakState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'defend',
+      attackerSeat: 2,
+      defenderSeat: 0,
+      throwInOwnerSeat: 2,
+      activeActorSeat: 0,
+      boutCardLimit: 5,
+      defenseUndoStack: [],
+      table: [
+        { attack: createCard('spades', '7'), defense: null, attackedBy: 2, defendedBy: null },
+      ],
+      hands: {
+        0: [createCard('spades', 'J'), createCard('clubs', '9'), createCard('clubs', 'A')],
+        1: [],
+        2: [createCard('diamonds', 'J'), createCard('clubs', '8')],
+        3: [],
+        4: [],
+      },
+    };
+    jackState = playDefenseCard(jackState, 0, 'J_spades');
+    expect(jackState.phase).toBe('attack');
+    expect(canRevertDefense(jackState)).toBe(false);
+
+    jackState = playAttackCard(jackState, 2, 'J_diamonds');
+    expect(jackState.phase).toBe('defend');
+    expect(canRevertDefense(jackState)).toBe(false);
+    // Calling revertLastDefenseCard is a safe no-op
+    expect(revertLastDefenseCard(jackState)).toBe(jackState);
+
+    // Scenario 3: Multi-step LIFO undo with 3 undefended cards, plus lock if attacker piles on mid-defense
+    let multiState: DurakState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'defend',
+      attackerSeat: 2,
+      defenderSeat: 0,
+      throwInOwnerSeat: 2,
+      activeActorSeat: 0,
+      boutCardLimit: 5,
+      defenseUndoStack: [],
+      table: [
+        { attack: createCard('spades', '7'), defense: null, attackedBy: 2, defendedBy: null },
+        { attack: createCard('clubs', '7'), defense: null, attackedBy: 2, defendedBy: null },
+        { attack: createCard('diamonds', '7'), defense: null, attackedBy: 2, defendedBy: null },
+      ],
+      hands: {
+        0: [
+          createCard('spades', '9'),
+          createCard('clubs', '10'),
+          createCard('hearts', 'Q'),
+          createCard('clubs', 'A'),
+        ],
+        1: [],
+        2: [createCard('hearts', '7')],
+        3: [],
+        4: [],
+      },
+    };
+    multiState = playDefenseCard(multiState, 0, '9_spades');
+    multiState = playDefenseCard(multiState, 1, '10_clubs');
+    expect(canRevertDefense(multiState)).toBe(true);
+    expect(multiState.defenseUndoStack).toEqual([0, 1]);
+
+    // First revert pops index 1 (10♣), second pops index 0 (9♠)
+    multiState = revertLastDefenseCard(multiState);
+    expect(multiState.table[1].defense).toBeNull();
+    expect(multiState.table[0].defense?.id).toBe('9_spades');
+    expect(canRevertDefense(multiState)).toBe(true);
+
+    // If attacker throws in another card mid-defense, previous defense locks and cannot be reverted
+    const lockedByThrowIn = playAttackCard(multiState, 2, '7_hearts');
+    expect(lockedByThrowIn.phase).toBe('defend');
+    expect(canRevertDefense(lockedByThrowIn)).toBe(false);
+
+    // Otherwise second revert works cleanly
+    multiState = revertLastDefenseCard(multiState);
+    expect(multiState.table[0].defense).toBeNull();
+    expect(canRevertDefense(multiState)).toBe(false);
+  });
+
+  it('prefers beating a same-suit undefended attack card by default, while respecting an explicit target selection', () => {
+    const base = createNewDurakGame(
+      { gameFormat: 'freeForAll', playerCount: 2, mode: 'perevodnoy', deckSize: 36 },
+      seededRng(207)
+    );
+    const state: DurakState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'defend',
+      attackerSeat: 2,
+      defenderSeat: 0,
+      throwInOwnerSeat: 2,
+      activeActorSeat: 0,
+      boutCardLimit: 5,
+      table: [
+        { attack: createCard('spades', '7'), defense: null, attackedBy: 2, defendedBy: null },
+        { attack: createCard('hearts', '7'), defense: null, attackedBy: 2, defendedBy: null },
+      ],
+      hands: {
+        0: [createCard('hearts', '10'), createCard('spades', '9')],
+        1: [],
+        2: [createCard('clubs', '6')],
+        3: [],
+        4: [],
+      },
+    };
+
+    // With no explicit target, 10♥ (trump) prefers covering 7♥ (same suit, idx 1) rather than 7♠ (idx 0)
+    expect(chooseDefenseTargetIndex(state, createCard('hearts', '10'), null)).toBe(1);
+    // With an explicit target on 7♠ (idx 0), 10♥ respects the user's explicit selection
+    expect(chooseDefenseTargetIndex(state, createCard('hearts', '10'), 0)).toBe(0);
+    // Non-trump 9♠ matches 7♠ (idx 0)
+    expect(chooseDefenseTargetIndex(state, createCard('spades', '9'), null)).toBe(0);
+
+    // When no same-suit attack exists, a trump falls back to the first undefended attack
+    const noHeartAttackState: DurakState = {
+      ...state,
+      table: [
+        { attack: createCard('spades', '7'), defense: null, attackedBy: 2, defendedBy: null },
+        { attack: createCard('diamonds', '7'), defense: null, attackedBy: 2, defendedBy: null },
+      ],
+    };
+    expect(
+      chooseDefenseTargetIndex(noHeartAttackState, createCard('hearts', '10'), null)
+    ).toBe(0);
   });
 });

@@ -119,6 +119,8 @@ export interface DurakState {
   lastBoutResult: BoutResult | null;
   /** Most recent gameplay action for clear UI narration and per-seat callouts */
   lastAction?: DurakActionEvent | null;
+  /** Table indices covered during the current uninterrupted defend phase (eligible for Undo) */
+  defenseUndoStack?: number[];
   /** Seats in order they went out (emptied hand) */
   finishedOrder: Seat[];
   /** In FFA: the player left holding cards (null = Draw). In 2v2: last seat of losing team (null = Draw). */

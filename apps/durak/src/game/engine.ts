@@ -6,6 +6,7 @@ import {
 import {
   areTeammates,
   canBeatCard,
+  canRevertDefense,
   DEFAULT_DURAK_SETTINGS,
   findLowestTrumpHolder,
   getActiveAttackerDefendFollowUpCards,
@@ -165,6 +166,7 @@ export function createNewDurakGame(
     boutNumber: 1,
     lastBoutResult: null,
     lastAction: null,
+    defenseUndoStack: [],
     finishedOrder: [],
     loserSeat: null,
     loserTeam: null,
@@ -233,6 +235,7 @@ export function playAttackCard(
       throwInOwnerSeat: nextOwner,
       passedSeats: preservedPassed,
       deferredSeats: [],
+      defenseUndoStack: [],
       lastAction,
     };
     if (nextTable.length >= state.boutCardLimit) {
@@ -266,6 +269,7 @@ export function playAttackCard(
     activeActorSeat: state.defenderSeat,
     passedSeats: [],
     deferredSeats: [],
+    defenseUndoStack: [],
     lastAction,
   };
 }
@@ -303,6 +307,7 @@ export function playDefenseCard(
       ...state,
       hands: nextHands,
       table: nextTable,
+      defenseUndoStack: [...(state.defenseUndoStack ?? []), targetIndex],
       lastAction,
     };
   }
@@ -313,6 +318,7 @@ export function playDefenseCard(
     table: nextTable,
     passedSeats: [],
     deferredSeats: [],
+    defenseUndoStack: [],
     lastAction,
   };
 
@@ -341,6 +347,42 @@ export function playDefenseCard(
     phase: 'attack',
     throwInOwnerSeat: nextActor,
     activeActorSeat: nextActor,
+  };
+}
+
+/**
+ * Reverts the most recent defense card placed during the current uninterrupted `defend` phase,
+ * returning it to the defender's hand and uncovering the attack card it beat.
+ */
+export function revertLastDefenseCard(state: DurakState): DurakState {
+  if (!canRevertDefense(state)) return state;
+
+  const stack = state.defenseUndoStack ?? [];
+  const lastIdx = stack[stack.length - 1];
+  const pair = state.table[lastIdx];
+  if (!pair || !pair.defense) return state;
+
+  const defSeat = state.defenderSeat;
+  const returnedCard = pair.defense;
+  const nextHands: Record<Seat, Card[]> = {
+    ...state.hands,
+    [defSeat]: sortDurakHand(
+      [...state.hands[defSeat], returnedCard],
+      state.trumpSuit,
+      state.settings.handSortMode ?? 'suit',
+      state.settings.valueSortTrumps ?? 'left'
+    ),
+  };
+  const nextTable = state.table.map((p, idx) =>
+    idx === lastIdx ? { ...p, defense: null, defendedBy: null } : p
+  );
+
+  return {
+    ...state,
+    hands: nextHands,
+    table: nextTable,
+    defenseUndoStack: stack.slice(0, -1),
+    lastAction: null,
   };
 }
 
@@ -400,6 +442,7 @@ export function transferAttack(state: DurakState, cardId: string): DurakState {
     boutCardLimit: nextLimit,
     passedSeats: [],
     deferredSeats: [],
+    defenseUndoStack: [],
     lastAction,
   };
 }
@@ -413,6 +456,7 @@ export function declareTake(state: DurakState): DurakState {
     defenderTaking: true,
     passedSeats: [],
     deferredSeats: [],
+    defenseUndoStack: [],
     lastAction: {
       seq: (state.lastAction?.seq ?? 0) + 1,
       seat: state.defenderSeat,
@@ -620,6 +664,7 @@ export function collectBout(state: DurakState): DurakState {
           defenderTaking: false,
           hadFirstDiscard: nextHadFirstDiscard,
           lastAction: null,
+          defenseUndoStack: [],
           finishedOrder: nextFinishedOrder,
           loserSeat,
           loserTeam,
@@ -658,6 +703,7 @@ export function collectBout(state: DurakState): DurakState {
         defenderTaking: false,
         hadFirstDiscard: nextHadFirstDiscard,
         lastAction: null,
+        defenseUndoStack: [],
         finishedOrder: nextFinishedOrder,
         loserSeat,
         loserTeam: null,
@@ -750,6 +796,7 @@ export function collectBout(state: DurakState): DurakState {
     boutNumber: state.boutNumber + 1,
     lastBoutResult: null,
     lastAction: null,
+    defenseUndoStack: [],
     finishedOrder: nextFinishedOrder,
   };
 }

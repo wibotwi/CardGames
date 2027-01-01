@@ -46,11 +46,13 @@ import {
   passThrowIn,
   playAttackCard,
   playDefenseCard,
+  revertLastDefenseCard,
   transferAttack,
   updateDurakSettings,
 } from '../game/engine';
 import {
-  canBeatCard,
+  canRevertDefense,
+  chooseDefenseTargetIndex,
   getActiveAttackerDefendFollowUpCards,
   getAllPlayableDefenseCards,
   getEligibleThrowInSeats,
@@ -153,17 +155,26 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
     [state.table]
   );
 
-  // Keep selected undefended target valid
-  const activeTargetIdx = useMemo(() => {
-    if (!isHumanDefending || undefendedIndices.length === 0) return null;
+  // Explicit user-tapped target (only valid if still undefended)
+  const explicitTargetIdx = useMemo(() => {
+    if (!isHumanDefending) return null;
     if (
       selectedAttackIdx !== null &&
       undefendedIndices.includes(selectedAttackIdx)
     ) {
       return selectedAttackIdx;
     }
-    return undefendedIndices[0];
+    return null;
   }, [isHumanDefending, undefendedIndices, selectedAttackIdx]);
+
+  // Highlight either the explicitly selected card, or the sole undefended card
+  const activeTargetIdx = useMemo(() => {
+    if (!isHumanDefending || undefendedIndices.length === 0) return null;
+    if (explicitTargetIdx !== null) return explicitTargetIdx;
+    return undefendedIndices.length === 1 ? undefendedIndices[0] : null;
+  }, [isHumanDefending, undefendedIndices, explicitTargetIdx]);
+
+  const canRevert = isHumanDefending && canRevertDefense(state);
 
   useEffect(() => {
     if (state.phase !== 'defend') {
@@ -412,19 +423,15 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
           return;
         }
 
-        const canBeatSelected =
-          activeTargetIdx !== null &&
-          canBeatCard(state.table[activeTargetIdx].attack, card, state.trumpSuit);
-
-        // Find any undefended card this card can beat
-        const beatableIdx = canBeatSelected
-          ? activeTargetIdx
-          : undefendedIndices.find((idx) =>
-              canBeatCard(state.table[idx].attack, card, state.trumpSuit)
-            ) ?? null;
+        const beatableIdx = chooseDefenseTargetIndex(
+          state,
+          card,
+          explicitTargetIdx
+        );
 
         if (beatableIdx !== null) {
           triggerLightHaptic();
+          setSelectedAttackIdx(null);
           onUpdateState((prev) => playDefenseCard(prev, beatableIdx, card.id));
         } else if (canTransferWithCard) {
           handleExecuteTransfer(card.id);
@@ -436,10 +443,8 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
       isHumanDefending,
       outOfTurnOpeningCardIds,
       transferMode,
-      activeTargetIdx,
-      state.table,
-      state.trumpSuit,
-      undefendedIndices,
+      explicitTargetIdx,
+      state,
       legalTransferCards,
       handleExecuteTransfer,
       onUpdateState,
@@ -454,7 +459,15 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
   const handleTake = useCallback(() => {
     triggerLightHaptic();
     setTransferMode(false);
+    setSelectedAttackIdx(null);
     onUpdateState((prev) => declareTake(prev));
+  }, [onUpdateState]);
+
+  const handleRevertDefense = useCallback(() => {
+    triggerLightHaptic();
+    setTransferMode(false);
+    setSelectedAttackIdx(null);
+    onUpdateState((prev) => revertLastDefenseCard(prev));
   }, [onUpdateState]);
 
   const handleTransferButtonPress = useCallback(() => {
@@ -1056,7 +1069,7 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                         disabled={!isSelectable}
                         onPress={() => {
                           triggerSelectionHaptic();
-                          setSelectedAttackIdx(idx);
+                          setSelectedAttackIdx((prev) => (prev === idx ? null : idx));
                         }}
                         style={[
                           styles.pairSlot,
@@ -1210,6 +1223,20 @@ export const GameTableScreen: React.FC<GameTableScreenProps> = ({
                     >
                       <Text style={styles.dangerActionText}>{t.btnTake}</Text>
                     </Pressable>
+
+                    {canRevert && (
+                      <Pressable
+                        onPress={handleRevertDefense}
+                        style={({ pressed }) => [
+                          styles.cancelActionBtn,
+                          pressed && { opacity: 0.86 },
+                        ]}
+                      >
+                        <Text style={styles.cancelActionText}>
+                          {`↩ ${t.btnRevert}`}
+                        </Text>
+                      </Pressable>
+                    )}
 
                     {legalTransferCards.length > 0 && (
                       <Pressable

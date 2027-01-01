@@ -449,3 +449,76 @@ export function getAllPlayableDefenseCards(state: DurakState): Card[] {
   }
   return result;
 }
+
+/**
+ * Picks which undefended attack card on the table `card` should cover.
+ * - If the player explicitly selected an undefended target (`explicitTargetIndex`)
+ *   and `card` can beat it, always respect that explicit choice.
+ * - Otherwise, prefer a same-suit undefended attack card before falling back
+ *   to a cross-suit trump cover.
+ */
+export function chooseDefenseTargetIndex(
+  state: DurakState,
+  card: Card,
+  explicitTargetIndex: number | null = null
+): number | null {
+  if (state.phase !== 'defend') return null;
+  const undefended = getUndefendedIndices(state.table);
+  if (undefended.length === 0) return null;
+
+  if (
+    explicitTargetIndex !== null &&
+    undefended.includes(explicitTargetIndex) &&
+    canBeatCard(state.table[explicitTargetIndex].attack, card, state.trumpSuit)
+  ) {
+    return explicitTargetIndex;
+  }
+
+  const sameSuitIdx = undefended.find(
+    (idx) =>
+      state.table[idx].attack.suit === card.suit &&
+      canBeatCard(state.table[idx].attack, card, state.trumpSuit)
+  );
+  if (sameSuitIdx !== undefined) {
+    return sameSuitIdx;
+  }
+
+  const fallbackIdx = undefended.find((idx) =>
+    canBeatCard(state.table[idx].attack, card, state.trumpSuit)
+  );
+  return fallbackIdx ?? null;
+}
+
+/**
+ * Returns true if the defender can legally undo their last defense card placement.
+ * Reversion is ONLY permitted while still in the same uninterrupted `defend` phase
+ * (before all cards are covered and before any attacker responds or adds a card).
+ * As an extra safeguard, a defense card can never be reverted if any attack card
+ * added after it depends on that defense card's rank.
+ */
+export function canRevertDefense(state: DurakState): boolean {
+  if (state.phase !== 'defend') return false;
+  const stack = state.defenseUndoStack;
+  if (!stack || stack.length === 0) return false;
+
+  const lastIdx = stack[stack.length - 1];
+  const pair = state.table[lastIdx];
+  if (!pair || !pair.defense) return false;
+  if (pair.defendedBy !== state.defenderSeat) return false;
+
+  const defRank = pair.defense.rank;
+  const hasLaterSameRankAttack = state.table
+    .slice(lastIdx + 1)
+    .some((p) => p.attack.rank === defRank);
+  if (hasLaterSameRankAttack) {
+    const rankPresentElsewhere = state.table.some(
+      (p, idx) =>
+        idx <= lastIdx &&
+        (p.attack.rank === defRank ||
+          (idx !== lastIdx && p.defense?.rank === defRank))
+    );
+    if (!rankPresentElsewhere) return false;
+  }
+
+  return true;
+}
