@@ -389,11 +389,13 @@ export function getLegalDefenseCardsForPair(
 /**
  * Returns cards from `defenderSeat`'s hand that can legally TRANSFER the attack
  * in Perevodnoy (Переводной) mode — works in BOTH FFA (2–5P) and 2v2 Teams!
+ * Transfers are disallowed on the very first bout of the game (`boutNumber <= 1`).
  * In 2v2 Teams, the attack always transfers to the next active OPPONENT clockwise
  * (never onto your own partner).
  */
 export function getLegalTransferCards(state: DurakState): Card[] {
   if (state.settings.mode !== 'perevodnoy') return [];
+  if (state.boutNumber <= 1) return [];
   if (state.phase !== 'defend') return [];
   if (state.table.length === 0) return [];
   if (state.table.some((p) => p.defense !== null)) return [];

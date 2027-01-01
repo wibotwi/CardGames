@@ -125,8 +125,9 @@ describe('2 vs 2 Teams mode (Podkidnoy & Perevodnoy) & Take throw-in flow', () =
     expect(base.seats).toEqual([0, 1, 2, 3]);
 
     // Seat 0 (Team A) attacks Seat 1 (Team B)
-    const state: DurakState = {
+    const bout1State: DurakState = {
       ...base,
+      boutNumber: 1,
       trumpSuit: 'hearts',
       attackerSeat: 0,
       defenderSeat: 1,
@@ -144,11 +145,17 @@ describe('2 vs 2 Teams mode (Podkidnoy & Perevodnoy) & Take throw-in flow', () =
       },
     };
 
+    // First round (boutNumber === 1): transfers are disallowed!
+    expect(getLegalTransferCards(bout1State)).toEqual([]);
+    expect(transferAttack(bout1State, '9_diamonds')).toBe(bout1State);
+
+    const state: DurakState = { ...bout1State, boutNumber: 2 };
+
     // Only Team A (seats 0 and 2) can throw in against Seat 1 (Team B) — NEVER Seat 3 (Team B teammate)!
     const throwers = getEligibleThrowInSeats(state);
     expect(throwers).toEqual([0, 2]);
 
-    // Seat 1 (Team B) transfers ♦9 clockwise to Seat 2 (Team A, opposing team!)
+    // From bout 2 onward, Seat 1 (Team B) transfers ♦9 clockwise to Seat 2 (Team A, opposing team!)
     const transfers = getLegalTransferCards(state);
     expect(transfers.map((c) => c.id)).toEqual(['9_diamonds']);
 
@@ -168,6 +175,7 @@ describe('2 vs 2 Teams mode (Podkidnoy & Perevodnoy) & Take throw-in flow', () =
     // Seat 0 (A) attacks Seat 1 (B); Seat 2 (A) has 0 cards, Seat 0 (A) has only 1 card -> cannot transfer 2 cards!
     const state: DurakState = {
       ...base,
+      boutNumber: 2,
       trumpSuit: 'hearts',
       attackerSeat: 0,
       defenderSeat: 1,
@@ -342,6 +350,7 @@ describe('Durak v1.2 enhancements: hand sorting, action metadata, multi-card tra
     );
     const state: DurakState = {
       ...base,
+      boutNumber: 2,
       trumpSuit: 'hearts',
       attackerSeat: 1,
       defenderSeat: 0,

@@ -83,6 +83,7 @@ export function getDurakRulesContent(
             heading: 'Переводной дурак',
             bullets: [
               'Доступен как в одиночном режиме (2–5 игроков), так и в командной игре «2 на 2»!',
+              'На первом кону (первом ходу партии) перевод запрещён.',
               'Если защищающийся ещё не отбил ни одной карты на столе, он может положить карту того же номинала и перевести всю атаку по часовой стрелке на следующего соперника.',
               'Перевести можно только если у следующего защищающегося хватает карт, чтобы отбить все атакующие карты вместе с переведённой (и не превышен лимит кона).',
             ],
@@ -196,6 +197,7 @@ export function getDurakRulesContent(
           heading: 'Transferable Durak (Переводной)',
           bullets: [
             'Supported in BOTH Free-For-All (2–5 players) AND 2 vs 2 Teams!',
+            'Transfers are not allowed on the very first bout of the game.',
             'If NO attack card on the table has been covered yet, the defender may play a card of the exact same rank to pass the entire attack clockwise to the next opponent.',
             'Transfers require the next defender to hold enough cards for the new total attack count (within the bout limit).',
           ],
